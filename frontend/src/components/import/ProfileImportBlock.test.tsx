@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock("@/lib/api", () => ({ api: { importPlaylists: mocks.importPlaylists, importSyncAll: mocks.importSyncAll } }))
 
+import { ApiError } from "@/lib/apiClient"
 import { ProfileImportBlock } from "./ProfileImportBlock"
 
 const PLAYLIST = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
@@ -82,11 +83,50 @@ describe("ProfileImportBlock", () => {
   })
 
   it("erreur YouTube du serveur (playlist privee) : son message, tel quel", async () => {
-    mocks.importPlaylists.mockRejectedValue(new Error("Cette playlist YouTube est privée. Passe-la en publique ou non répertoriée, puis réessaie."))
+    mocks.importPlaylists.mockRejectedValue(new ApiError(422, "Cette playlist YouTube est privée. Passe-la en publique ou non répertoriée, puis réessaie.", "youtube_private"))
     render(<ProfileImportBlock hideHeader />)
     fireEvent.change(field(), { target: { value: "https://www.youtube.com/playlist?list=PLprive" } })
     fireEvent.click(importButton())
     expect(await screen.findByRole("alert")).toHaveTextContent(/playlist youtube est privée/i)
+  })
+
+  it("429 sans message du serveur : dit d'attendre, pas un silence ni de l'anglais", async () => {
+    mocks.importPlaylists.mockRejectedValue(new ApiError(429, "Too Many Requests"))
+    render(<ProfileImportBlock hideHeader />)
+    fireEvent.change(field(), { target: { value: PLAYLIST } })
+    fireEvent.click(importButton())
+    expect(await screen.findByRole("alert")).toHaveTextContent("Trop d'essais, attends une minute.")
+    expect(mocks.importSyncAll).not.toHaveBeenCalled()
+  })
+
+  it("429 du limiteur des liens courts : son message, qui dit quoi faire", async () => {
+    mocks.importPlaylists.mockRejectedValue(new ApiError(429, "Beaucoup de liens courts d'un coup. Attends une minute, ou colle l'adresse complète.", "rate_limited"))
+    render(<ProfileImportBlock hideHeader />)
+    fireEvent.change(field(), { target: { value: "https://link.deezer.com/s/30ZnBD9L4b4a1R5V6NWDu" } })
+    fireEvent.click(importButton())
+    expect(await screen.findByRole("alert")).toHaveTextContent(/beaucoup de liens courts/i)
+  })
+
+  it("coupure reseau : un message en francais, jamais « Failed to fetch »", async () => {
+    mocks.importPlaylists.mockRejectedValue(new TypeError("Failed to fetch"))
+    render(<ProfileImportBlock hideHeader />)
+    fireEvent.change(field(), { target: { value: PLAYLIST } })
+    fireEvent.click(importButton())
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(/l'import n'a pas abouti/i)
+    expect(alert).not.toHaveTextContent(/failed to fetch/i)
+  })
+
+  it("deux envois dans la meme frame : un seul import, et il va jusqu'au sync-all", async () => {
+    render(<ProfileImportBlock hideHeader />)
+    fireEvent.change(field(), { target: { value: PLAYLIST } })
+    const form = field().closest("form")!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    expect(await screen.findByText(/18 titres importés/i)).toBeInTheDocument()
+    expect(mocks.importPlaylists).toHaveBeenCalledTimes(1)
+    expect(mocks.importSyncAll).toHaveBeenCalledTimes(1)
   })
 
   it("import : progression en clair puis le resultat, et on peut en importer un autre", async () => {

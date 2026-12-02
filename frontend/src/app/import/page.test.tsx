@@ -1,70 +1,93 @@
 /**
- * L'ecran /import (depuis le compte). T37 : ses titres arrivaient sans carte
- * et tombaient dans « Imports precedents » : retirer la carte du lien ne les
- * retirait donc pas. Ils vont maintenant sur la carte du lien.
+ * L'ecran /import (depuis le compte, « Ajouter une playlist »).
+ *
+ * 02/12, journaux de prod : un lien colle puis « Chercher » ne faisait que
+ * lister la playlist (et creer sa carte, vide). L'import attendait un second
+ * bouton, affiche sous le tutoriel, hors de l'ecran sur telephone : aucun
+ * sync-all, 17 recherches en 15 s, puis des 429 et une carte a 0 titre.
+ * L'ecran prend maintenant le bloc des salons : un clic importe tout.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { ApiError } from "@/lib/apiClient"
 
 const mocks = vi.hoisted(() => ({
   importPlaylists: vi.fn(),
   importSyncAll: vi.fn(),
-  importSync: vi.fn(),
+  push: vi.fn(),
 }))
-vi.mock("@/lib/api", () => ({ api: mocks }))
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock("@/lib/api", () => ({ api: { importPlaylists: mocks.importPlaylists, importSyncAll: mocks.importSyncAll } }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }))
 
 import ImportPage from "./page"
+
+const SHORT = "https://link.deezer.com/s/30ZnBD9L4b4a1R5V6NWDu"
 
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.importPlaylists.mockResolvedValue({
     provider: "deezer", type: "playlist", linkId: 42, notice: "",
-    playlists: [{ id: "908622995", name: "Playlist", trackCount: 120, cover: null }],
+    playlists: [{ id: "908622995", name: "Playlist", trackCount: 92, cover: null }],
   })
-  mocks.importSyncAll.mockResolvedValue({ synced: 120, total: 120, failed: 0 })
-  mocks.importSync.mockResolvedValue({ synced: 120, failed: 0 })
+  mocks.importSyncAll.mockResolvedValue({ synced: 92, total: 92, failed: 0 })
 })
 
-async function search() {
+function paste(value: string) {
   render(<ImportPage />)
-  fireEvent.change(screen.getByPlaceholderText(/open\.spotify\.com\/user/), { target: { value: "https://www.deezer.com/fr/playlist/908622995" } })
-  fireEvent.click(screen.getByRole("button", { name: "Chercher" }))
-  await screen.findByRole("button", { name: "Tout importer" })
+  const input = screen.getByRole("textbox")
+  fireEvent.change(input, { target: { value } })
+  return input
 }
 
 describe("/import", () => {
-  it("Tout importer : les titres vont sur la carte du lien", async () => {
-    await search()
-    fireEvent.click(screen.getByRole("button", { name: "Tout importer" }))
-    await waitFor(() => expect(mocks.importSyncAll).toHaveBeenCalledWith("deezer", ["908622995"], undefined, 42))
+  it("le bouton du champ va jusqu'au bout : la playlist trouvee est importee, sur la carte du lien", async () => {
+    const input = paste(SHORT)
+    fireEvent.submit(input.closest("form")!)
+    await waitFor(() => expect(mocks.importSyncAll).toHaveBeenCalledTimes(1))
+    expect(mocks.importPlaylists).toHaveBeenCalledWith(SHORT)
+    expect(mocks.importSyncAll).toHaveBeenCalledWith("deezer", ["908622995"], 10, 42)
+    expect(await screen.findByText("92 titres importés")).toBeInTheDocument()
   })
 
-  it("une playlist seule : sur la carte du lien aussi", async () => {
-    await search()
-    fireEvent.click(screen.getByRole("button", { name: "Importer cette playlist" }))
-    await waitFor(() => expect(mocks.importSync).toHaveBeenCalledWith("deezer", "908622995", 42))
+  it("recliquer ne relance pas la recherche en rafale", async () => {
+    paste(SHORT)
+    for (let i = 0; i < 4; i++) {
+      const form = document.querySelector("form")
+      if (form) fireEvent.submit(form)
+      await new Promise(r => setTimeout(r, 0))
+    }
+    await screen.findByText("92 titres importés")
+    expect(mocks.importPlaylists).toHaveBeenCalledTimes(1)
+    expect(mocks.importSyncAll).toHaveBeenCalledTimes(1)
   })
 
-  it("playlist faite par Spotify et rien trouve : le message juste ; une autre playlist vide : rien de change", async () => {
+  it("apres l'import : on peut jouer avec sa musique", async () => {
+    const input = paste(SHORT)
+    fireEvent.submit(input.closest("form")!)
+    fireEvent.click(await screen.findByRole("button", { name: "Jouer avec ma musique" }))
+    expect(mocks.push).toHaveBeenCalledWith("/solo?source=library&count=10")
+  })
+
+  it("trop d'essais (429) : le message sous le champ, rien d'autre ne part", async () => {
+    mocks.importPlaylists.mockRejectedValue(new ApiError(429, ""))
+    const input = paste(SHORT)
+    fireEvent.submit(input.closest("form")!)
+    expect(await screen.findByRole("alert")).toHaveTextContent("Trop d'essais, attends une minute.")
+    expect(mocks.importSyncAll).not.toHaveBeenCalled()
+  })
+
+  it("playlist faite par Spotify et rien trouve : le message juste", async () => {
     mocks.importPlaylists.mockResolvedValue({ provider: "spotify", type: "playlist", linkId: 42, notice: "", playlists: [] })
-    render(<ImportPage />)
-    const input = screen.getByPlaceholderText(/open\.spotify\.com\/user/)
-    fireEvent.change(input, { target: { value: "https://open.spotify.com/playlist/37i9dQZF1DX0QqahDuqmRY" } })
-    fireEvent.click(screen.getByRole("button", { name: "Chercher" }))
-    expect(await screen.findByText(/Spotify ne laisse pas les applis lire ses propres playlists/)).toBeInTheDocument()
-
-    fireEvent.change(input, { target: { value: "https://open.spotify.com/playlist/4rOoJ6Egrf8K2IrywzwOMk" } })
-    fireEvent.click(screen.getByRole("button", { name: "Chercher" }))
-    expect(await screen.findByText(/Colle le lien de ton profil Spotify ou Deezer/)).toBeInTheDocument()
-    expect(screen.queryByText(/Spotify ne laisse pas les applis/)).not.toBeInTheDocument()
+    const input = paste("https://open.spotify.com/playlist/37i9dQZF1DX0QqahDuqmRY")
+    fireEvent.submit(input.closest("form")!)
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Spotify ne laisse pas les applis lire ses propres playlists/)
+    expect(mocks.importSyncAll).not.toHaveBeenCalled()
   })
 
   it("le message du serveur passe tel quel", async () => {
-    mocks.importPlaylists.mockRejectedValue(new Error("Spotify ne répond pas en ce moment. Réessaie dans une minute, ou colle le lien Deezer de la même playlist."))
-    render(<ImportPage />)
-    fireEvent.change(screen.getByPlaceholderText(/open\.spotify\.com\/user/), { target: { value: "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M" } })
-    fireEvent.click(screen.getByRole("button", { name: "Chercher" }))
-    expect(await screen.findByText(/Spotify ne répond pas en ce moment/)).toBeInTheDocument()
+    mocks.importPlaylists.mockRejectedValue(new ApiError(502, "Spotify ne répond pas en ce moment. Réessaie dans une minute, ou colle le lien Deezer de la même playlist.", "provider_unavailable"))
+    const input = paste("https://open.spotify.com/playlist/4rOoJ6Egrf8K2IrywzwOMk")
+    fireEvent.submit(input.closest("form")!)
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Spotify ne répond pas en ce moment/)
   })
 })

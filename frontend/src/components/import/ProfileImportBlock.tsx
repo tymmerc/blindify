@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { Check, ExternalLink, Loader2 } from "lucide-react"
 import { api } from "@/lib/api"
+import { importErrorText } from "@/lib/errorText"
 import { followExternalLink } from "@/lib/externalLink"
 import { noPlaylistText, recognizeMusicLink, type MusicLinkRecognition } from "@/lib/musicLink"
 import { YOUTUBE_REFUSAL, youtubeDetail, youtubeSummary, type YoutubeImportReport } from "@/lib/youtubeImport"
@@ -79,11 +80,15 @@ export function ProfileImportBlock({ accent = "#c65133", onImportingChange, onIm
     onImportingChange?.(s === "loading" || s === "syncing")
   }
 
+  // Un import a la fois : deux envois dans la meme frame passent avant que
+  // `busy` ne desactive le bouton.
+  const running = useRef(false)
   const runImport = async (raw: string) => {
     const found = recognizeMusicLink(raw)
     // Le lien normalise (https, sans /intl-xx/) quand on le reconnait ; sinon tel quel, le serveur tranchera.
     const target = found.kind === "ok" || found.kind === "short" ? found.url : raw.trim()
-    if (!target) return
+    if (!target || running.current) return
+    running.current = true
 
     updateState("loading")
     setError(null)
@@ -109,8 +114,10 @@ export function ProfileImportBlock({ accent = "#c65133", onImportingChange, onIm
       updateState("done")
       if (syncResult.synced > 0) onImported?.()
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : "L'import n'a pas abouti. Réessaie dans un instant.")
+      setError(importErrorText(err, "L'import n'a pas abouti. Réessaie dans un instant."))
       updateState("idle")
+    } finally {
+      running.current = false
     }
   }
 
