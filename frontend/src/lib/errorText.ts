@@ -22,3 +22,11 @@ export type ChallengeLoadProblem = "missing" | "network"
 export function challengeLoadProblem(err: unknown): ChallengeLoadProblem {
   return err instanceof ApiError && (err.status === 400 || err.status === 404) ? "missing" : "network"
 }
+
+/** Import d'un lien : le message du backend, sinon un 429 dit d'attendre ;
+ *  jamais le texte anglais du navigateur ou d'un limiteur sans message. */
+export function importErrorText(err: unknown, fallback: string): string {
+  if (err instanceof ApiError && err.code && err.message) return err.message
+  if (err instanceof ApiError && err.status === 429) return "Trop d'essais, attends une minute."
+  return fallback
+}
