@@ -51,7 +51,7 @@ export function isAppleMusicHost(url: URL): boolean {
 /**
  * La reference « pays:identifiant » d'un lien de playlist Apple Music, ou null :
  *   music.apple.com/fr/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb
- *   music.apple.com/us/playlist/pl.u-aZb016ru1zvKGNx?l=en    (sans nom, ?l= ignore)
+ *   music.apple.com/us/playlist/pl.u-AbCdEf123456?l=en    (sans nom, ?l= ignore)
  * Album, titre, artiste : null (seulement les playlists).
  */
 export function applePlaylistRef(url: URL): string | null {

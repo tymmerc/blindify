@@ -31,8 +31,8 @@ beforeEach(() => {
 describe("parseProfileUrl (Apple Music)", () => {
   it.each([
     ["https://music.apple.com/fr/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb", "fr:pl.f4d106fed2bd41149aaacabb233eb5eb"],
-    ["https://music.apple.com/us/playlist/pl.u-aZb016ru1zvKGNx", "us:pl.u-aZb016ru1zvKGNx"],
-    ["https://music.apple.com/fr/playlist/pl.u-aZb016ru1zvKGNx?l=en", "fr:pl.u-aZb016ru1zvKGNx"],
+    ["https://music.apple.com/us/playlist/pl.u-AbCdEf123456", "us:pl.u-AbCdEf123456"],
+    ["https://music.apple.com/fr/playlist/pl.u-AbCdEf123456?l=en", "fr:pl.u-AbCdEf123456"],
     ["https://music.apple.com/gb/playlist/easy-hits/pl.725376c1e6b14915b7e27a919db39c52?l=en-GB#x", "gb:pl.725376c1e6b14915b7e27a919db39c52"],
     ["https://music.apple.com/FR/playlist/nom/pl.u-abc/", "fr:pl.u-abc"],
   ])("playlist : %s", (raw, id) => {
@@ -61,10 +61,10 @@ describe("parseProfileUrl (Apple Music)", () => {
   });
 
   it("l'adresse gardee pour la carte est reconstruite : sans le nom ni ?l=", async () => {
-    const link = await parseProfileLink("  https://music.apple.com/fr/playlist/tubes/pl.u-aZb016ru1zvKGNx?l=en  ");
+    const link = await parseProfileLink("  https://music.apple.com/fr/playlist/tubes/pl.u-AbCdEf123456?l=en  ");
     expect(link).toEqual({
-      parsed: { provider: "apple", type: "playlist", id: "fr:pl.u-aZb016ru1zvKGNx" },
-      url: "https://music.apple.com/fr/playlist/pl.u-aZb016ru1zvKGNx",
+      parsed: { provider: "apple", type: "playlist", id: "fr:pl.u-AbCdEf123456" },
+      url: "https://music.apple.com/fr/playlist/pl.u-AbCdEf123456",
     });
   });
 

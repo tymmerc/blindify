@@ -74,15 +74,15 @@ describe("ProfileImportBlock", () => {
   })
 
   it("playlist Apple Music : reconnue, envoyee sans le nom ni ?l=, importee en entier", async () => {
-    mocks.importPlaylists.mockResolvedValue({ provider: "apple", linkId: 11, playlists: [{ id: "fr:pl.u-aZb016ru1zvKGNx" }] })
+    mocks.importPlaylists.mockResolvedValue({ provider: "apple", linkId: 11, playlists: [{ id: "fr:pl.u-AbCdEf123456" }] })
     mocks.importSyncAll.mockResolvedValue({ synced: 30 })
     render(<ProfileImportBlock hideHeader />)
-    fireEvent.change(field(), { target: { value: "https://music.apple.com/fr/playlist/ma-playlist/pl.u-aZb016ru1zvKGNx?l=en" } })
+    fireEvent.change(field(), { target: { value: "https://music.apple.com/fr/playlist/ma-playlist/pl.u-AbCdEf123456?l=en" } })
     expect(screen.getByText(/^playlist apple music$/i)).toBeInTheDocument()
     fireEvent.click(importButton())
-    await waitFor(() => expect(mocks.importPlaylists).toHaveBeenCalledWith("https://music.apple.com/fr/playlist/pl.u-aZb016ru1zvKGNx"))
+    await waitFor(() => expect(mocks.importPlaylists).toHaveBeenCalledWith("https://music.apple.com/fr/playlist/pl.u-AbCdEf123456"))
     expect(await screen.findByText(/30 titres importés/i)).toBeInTheDocument()
-    expect(mocks.importSyncAll).toHaveBeenCalledWith("apple", ["fr:pl.u-aZb016ru1zvKGNx"], 10, 11)
+    expect(mocks.importSyncAll).toHaveBeenCalledWith("apple", ["fr:pl.u-AbCdEf123456"], 10, 11)
   })
 
   it("lien d'un album Apple Music : dit qu'il faut une playlist, sans envoyer", () => {

@@ -80,8 +80,8 @@ describe("recognizeMusicLink", () => {
 
   it.each([
     ["https://music.apple.com/fr/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb", "https://music.apple.com/fr/playlist/pl.f4d106fed2bd41149aaacabb233eb5eb"],
-    ["https://music.apple.com/us/playlist/pl.u-aZb016ru1zvKGNx", "https://music.apple.com/us/playlist/pl.u-aZb016ru1zvKGNx"],
-    ["music.apple.com/fr/playlist/nom/pl.u-aZb016ru1zvKGNx?l=en", "https://music.apple.com/fr/playlist/pl.u-aZb016ru1zvKGNx"],
+    ["https://music.apple.com/us/playlist/pl.u-AbCdEf123456", "https://music.apple.com/us/playlist/pl.u-AbCdEf123456"],
+    ["music.apple.com/fr/playlist/nom/pl.u-AbCdEf123456?l=en", "https://music.apple.com/fr/playlist/pl.u-AbCdEf123456"],
     ["http://music.apple.com/GB/playlist/easy-hits/pl.725376c1e6b14915b7e27a919db39c52/", "https://music.apple.com/gb/playlist/pl.725376c1e6b14915b7e27a919db39c52"],
   ])("playlist Apple Music, adresse reconstruite : %s", (raw, url) => {
     expect(recognizeMusicLink(raw)).toEqual({ kind: "ok", provider: "apple", type: "playlist", url })
