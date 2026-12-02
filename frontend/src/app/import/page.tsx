@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { api } from "@/lib/api"
+import { isSpotifyOwnPlaylist, SPOTIFY_OWN_PLAYLIST_TEXT } from "@/lib/musicLink"
 import { SurfaceCard } from "@/components/ui/SurfaceCard"
 import { Button } from "@/components/ui/button"
 
@@ -47,6 +48,7 @@ export default function ImportPage() {
       setLinkId(result.linkId)
       setPlaylists(result.playlists)
       setNotice(result.notice)
+      if (result.playlists.length === 0 && isSpotifyOwnPlaylist(trimmed)) setError(SPOTIFY_OWN_PLAYLIST_TEXT)
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : "Ce lien n'a pas pu être lu. Vérifie que la playlist est publique, puis réessaie.")
     } finally {

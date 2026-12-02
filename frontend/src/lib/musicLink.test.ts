@@ -3,7 +3,7 @@
 // parseProfileUrl), plus les liens courts des applis, que le serveur ouvre
 // lui-meme (backend/src/services/shortLinkResolver.ts).
 import { describe, expect, it } from "vitest"
-import { recognizeMusicLink } from "@/lib/musicLink"
+import { isSpotifyOwnPlaylist, noPlaylistText, recognizeMusicLink, SPOTIFY_OWN_PLAYLIST_TEXT } from "@/lib/musicLink"
 
 describe("recognizeMusicLink", () => {
   it.each([
@@ -80,5 +80,31 @@ describe("recognizeMusicLink", () => {
 
   it("vide : rien a dire", () => {
     expect(recognizeMusicLink("   ")).toEqual({ kind: "empty" })
+  })
+})
+
+describe("playlists faites par Spotify (id en 37i9dQZF1, fermees aux applis)", () => {
+  it.each([
+    "https://open.spotify.com/playlist/37i9dQZF1DX0QqahDuqmRY",
+    "https://open.spotify.com/intl-fr/playlist/37i9dQZF1EpsT1zA5JWKyo?si=abc",
+    "open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
+  ])("reconnue : %s", raw => {
+    expect(isSpotifyOwnPlaylist(raw)).toBe(true)
+  })
+
+  it.each([
+    "https://open.spotify.com/playlist/4rOoJ6Egrf8K2IrywzwOMk",
+    "https://open.spotify.com/user/37i9dQZF1",
+    "https://spotify.link/aBcD3fGh1Jb",
+    "https://www.deezer.com/fr/playlist/1313621735",
+    "bonjour",
+    "",
+  ])("pas concernee : %s", raw => {
+    expect(isSpotifyOwnPlaylist(raw)).toBe(false)
+  })
+
+  it("noPlaylistText : le message juste pour elles, le message habituel sinon", () => {
+    expect(noPlaylistText("https://open.spotify.com/playlist/37i9dQZF1DX0QqahDuqmRY", "habituel")).toBe(SPOTIFY_OWN_PLAYLIST_TEXT)
+    expect(noPlaylistText("https://open.spotify.com/playlist/4rOoJ6Egrf8K2IrywzwOMk", "habituel")).toBe("habituel")
   })
 })

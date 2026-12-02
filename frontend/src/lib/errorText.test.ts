@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { ApiError } from "./apiClient"
-import { challengeLoadProblem, playerErrorText } from "./errorText"
+import { challengeLoadProblem, isNoPlaylists, playerErrorText } from "./errorText"
 
 const FALLBACK = "Message en francais"
 
@@ -35,5 +35,13 @@ describe("challengeLoadProblem", () => {
     expect(challengeLoadProblem(new TypeError("Failed to fetch"))).toBe("network")
     expect(challengeLoadProblem(new ApiError(500, "Impossible de charger le defi", "challenge_get_error"))).toBe("network")
     expect(challengeLoadProblem(new ApiError(429, "Trop de requêtes.", "rate_limited"))).toBe("network")
+  })
+})
+
+describe("isNoPlaylists", () => {
+  it("vrai seulement pour le code no_playlists du backend", () => {
+    expect(isNoPlaylists(new ApiError(400, "Aucune playlist publique trouvée.", "no_playlists"))).toBe(true)
+    expect(isNoPlaylists(new ApiError(400, "Aucun titre trouvé dans les playlists.", "no_tracks"))).toBe(false)
+    expect(isNoPlaylists(new Error("no_playlists"))).toBe(false)
   })
 })

@@ -8,7 +8,8 @@ import type { SoloGameResponse, SoloTrack } from "@/lib/types"
 import { SoloGameClient } from "@/components/game/SoloGameClient"
 import { SoloLoading, SoloProblem } from "@/components/game/SoloStatus"
 import { DEFAULT_PLAYER_NAME, NICKNAME_KEY, readStored } from "@/lib/soloSetup"
-import { playerErrorText } from "@/lib/errorText"
+import { isNoPlaylists, playerErrorText } from "@/lib/errorText"
+import { noPlaylistText } from "@/lib/musicLink"
 
 // Texte montre quand l'erreur n'a pas de message du backend (reseau coupe,
 // proxy) : jamais "Failed to fetch" ou "Load failed" a l'ecran.
@@ -94,7 +95,8 @@ export default function GameClient() {
       } catch (err) {
         console.error("solo_game_start_failed", err)
         if (!active) return
-        setError(playerErrorText(err, START_FAILED))
+        const text = playerErrorText(err, START_FAILED)
+        setError(quickUrl && isNoPlaylists(err) ? noPlaylistText(quickUrl, text) : text)
       } finally {
         if (active) setLoading(false)
       }

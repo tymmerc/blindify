@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Check, ExternalLink, Loader2 } from "lucide-react"
 import { api } from "@/lib/api"
 import { followExternalLink } from "@/lib/externalLink"
-import { recognizeMusicLink, type MusicLinkRecognition } from "@/lib/musicLink"
+import { noPlaylistText, recognizeMusicLink, type MusicLinkRecognition } from "@/lib/musicLink"
 import { YOUTUBE_REFUSAL, youtubeDetail, youtubeSummary, type YoutubeImportReport } from "@/lib/youtubeImport"
 
 /**
@@ -91,7 +91,7 @@ export function ProfileImportBlock({ accent = "#c65133", onImportingChange, onIm
     try {
       const result = await api.importPlaylists(target)
       if (result.playlists.length === 0) {
-        setError("Aucune playlist publique trouvée. Vérifie qu'elle est publique, ou essaie un autre lien.")
+        setError(noPlaylistText(target, "Aucune playlist publique trouvée. Vérifie qu'elle est publique, ou essaie un autre lien."))
         updateState("idle")
         return
       }

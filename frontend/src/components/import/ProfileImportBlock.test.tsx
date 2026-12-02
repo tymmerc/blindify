@@ -15,6 +15,8 @@ vi.mock("@/lib/api", () => ({ api: { importPlaylists: mocks.importPlaylists, imp
 import { ProfileImportBlock } from "./ProfileImportBlock"
 
 const PLAYLIST = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
+// Une playlist de joueur (l'id ci-dessus est en 37i9dQZF1, comme celles que fait Spotify).
+const USER_PLAYLIST = "https://open.spotify.com/playlist/4rOoJ6Egrf8K2IrywzwOMk"
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -105,10 +107,22 @@ describe("ProfileImportBlock", () => {
   it("aucune playlist publique : le message, le lien reste pour corriger", async () => {
     mocks.importPlaylists.mockResolvedValue({ provider: "spotify", linkId: 7, playlists: [] })
     render(<ProfileImportBlock hideHeader />)
-    fireEvent.change(field(), { target: { value: PLAYLIST } })
+    fireEvent.change(field(), { target: { value: USER_PLAYLIST } })
     fireEvent.click(importButton())
     expect(await screen.findByRole("alert")).toHaveTextContent(/aucune playlist publique/i)
-    expect(field()).toHaveValue(PLAYLIST)
+    expect(field()).toHaveValue(USER_PLAYLIST)
+  })
+
+  it("playlist faite par Spotify (id en 37i9dQZF1) et rien trouve : dit pourquoi et quoi faire", async () => {
+    mocks.importPlaylists.mockResolvedValue({ provider: "spotify", linkId: 7, playlists: [] })
+    render(<ProfileImportBlock hideHeader />)
+    fireEvent.change(field(), { target: { value: "https://open.spotify.com/intl-fr/playlist/37i9dQZF1EpsT1zA5JWKyo?si=x" } })
+    fireEvent.click(importButton())
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(/spotify ne laisse pas les applis lire ses propres playlists/i)
+    expect(alert).not.toHaveTextContent(/aucune playlist publique/i)
+    // L'appel est fait quand meme : si Spotify rouvre ces playlists, l'import repart.
+    expect(mocks.importPlaylists).toHaveBeenCalledWith("https://open.spotify.com/playlist/37i9dQZF1EpsT1zA5JWKyo?si=x")
   })
 
   it("« Où trouver ton lien ? » : les etapes pour Spotify, Deezer et YouTube", () => {

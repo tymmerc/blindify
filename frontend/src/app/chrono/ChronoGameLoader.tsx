@@ -7,6 +7,8 @@ import type { SoloTrack } from "@/lib/types"
 import { ChronoGameClient } from "@/components/game/ChronoGameClient"
 import { Button } from "@/components/ui/button"
 import { AlertTriangle } from "lucide-react"
+import { isNoPlaylists } from "@/lib/errorText"
+import { noPlaylistText } from "@/lib/musicLink"
 
 const CHRONO_TRACK_COUNT = 35
 
@@ -46,11 +48,10 @@ export default function ChronoGameLoader() {
       } catch (err) {
         console.error("chrono_game_start_failed", err)
         if (!active) return
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Impossible de demarrer le chrono. Verifie le lien et reessaie."
-        )
+        const text = err instanceof Error
+          ? err.message
+          : "Impossible de demarrer le chrono. Verifie le lien et reessaie."
+        setError(quickUrl && isNoPlaylists(err) ? noPlaylistText(quickUrl, text) : text)
       } finally {
         if (active) setLoading(false)
       }
