@@ -6,6 +6,7 @@ import { ok, fail } from "../utils/response";
 import { logger } from "../utils/logger";
 import { profileLinkOrFail } from "./profileLink";
 import {
+  fetchAppleTracks,
   fetchPublicPlaylists,
   fetchPlaylistTracksChecked,
   fetchYoutubeTracks,
@@ -15,6 +16,7 @@ import {
   type ParsedUrl,
 } from "../services/profileImportService";
 import { YoutubeImportError, type YoutubeMatchReport } from "../services/youtubeImportService";
+import { AppleMusicImportError } from "../services/appleMusicImportService";
 import { upsertLink, claimLegacyTracks, ownLinkId } from "./linksController";
 import axios from "axios";
 import { deezerPreviewService } from "../services/deezerPreviewService";
@@ -123,7 +125,7 @@ function preResolveInBackground(userId: number): void {
   })();
 }
 
-const PROVIDERS: readonly ImportProvider[] = ["spotify", "deezer", "youtube"];
+const PROVIDERS: readonly ImportProvider[] = ["spotify", "deezer", "youtube", "apple"];
 
 function isProvider(value: unknown): value is ImportProvider {
   return typeof value === "string" && (PROVIDERS as readonly string[]).includes(value);
@@ -138,9 +140,9 @@ function isYoutubeMusic(url: string): boolean {
   }
 }
 
-/** Vrai si l'erreur YouTube est partie au joueur (playlist privee, introuvable, API muette...). */
+/** Vrai si l'erreur YouTube ou Apple Music est partie au joueur (playlist privee, introuvable, service muet...). */
 function failYoutube(res: Response, err: unknown): boolean {
-  if (!(err instanceof YoutubeImportError)) return false;
+  if (!(err instanceof YoutubeImportError) && !(err instanceof AppleMusicImportError)) return false;
   fail(res, err.code, err.message, err.status);
   return true;
 }
@@ -159,7 +161,9 @@ async function playlistTracks(
     const { tracks, report } = await fetchYoutubeTracks(playlistId, limit);
     return { tracks, youtube: report, complete: report.unchecked === 0 };
   }
-  const { tracks, complete } = await fetchPlaylistTracksChecked(provider, playlistId, limit);
+  const { tracks, complete } = provider === "apple"
+    ? await fetchAppleTracks(playlistId, limit)
+    : await fetchPlaylistTracksChecked(provider, playlistId, limit);
   return { tracks, youtube: null, complete };
 }
 
@@ -201,6 +205,7 @@ const SERVICE_DOWN: Record<ImportProvider, { code: string; message: string }> = 
   },
   deezer: { code: "deezer_unavailable", message: "Deezer ne répond pas en ce moment. Réessaie dans une minute." },
   youtube: { code: "youtube_unavailable", message: "YouTube ne répond pas en ce moment. Réessaie dans une minute." },
+  apple: { code: "apple_unavailable", message: "Apple Music ne répond pas en ce moment. Réessaie dans une minute." },
 };
 
 /** Ce que le joueur lit quand la lecture d'un lien ou de ses titres echoue. */
@@ -320,7 +325,7 @@ export const importController = {
 
   /**
    * POST /api/import/sync
-   * Body: { provider: "spotify" | "deezer", playlistId: string }
+   * Body: { provider: "spotify" | "deezer" | "youtube" | "apple", playlistId: string }
    */
   async sync(req: Request, res: Response): Promise<void> {
     const context = await getSessionContext(req, res);
@@ -332,7 +337,7 @@ export const importController = {
       return;
     }
     if (!isProvider(provider)) {
-      fail(res, "invalid_provider", "Provider doit être 'spotify', 'deezer' ou 'youtube'.");
+      fail(res, "invalid_provider", "Provider doit être 'spotify', 'deezer', 'youtube' ou 'apple'.");
       return;
     }
 
@@ -373,7 +378,7 @@ export const importController = {
 
   /**
    * POST /api/import/sync-all
-   * Body: { provider: "spotify" | "deezer", playlistIds: string[] }
+   * Body: { provider: "spotify" | "deezer" | "youtube" | "apple", playlistIds: string[] }
    */
   async syncAll(req: Request, res: Response): Promise<void> {
     const context = await getSessionContext(req, res);
@@ -385,7 +390,7 @@ export const importController = {
       return;
     }
     if (!isProvider(provider)) {
-      fail(res, "invalid_provider", "Provider doit être 'spotify', 'deezer' ou 'youtube'.");
+      fail(res, "invalid_provider", "Provider doit être 'spotify', 'deezer', 'youtube' ou 'apple'.");
       return;
     }
     // Un lien YouTube est une seule playlist ; au-dela, ce n'est pas notre front.

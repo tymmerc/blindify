@@ -5,6 +5,7 @@ import { logger } from "../utils/logger";
 import { isDeezerId, isSpotifyId } from "../utils/providerIds";
 import { isIsrc } from "./previewMatch";
 import { ShortLinkError, normalizeShortLink, resolveShortLink, type ResolveOptions } from "./shortLinkResolver";
+import { applePlaylistRef, applePlaylistUrl, fetchApplePlaylist, isAppleMusicHost } from "./appleMusicImportService";
 import {
   examinedFor,
   fetchYoutubePlaylistInfo,
@@ -19,7 +20,7 @@ import {
 // URL Parsing
 // ---------------------------------------------------------------------------
 
-export type ImportProvider = "spotify" | "deezer" | "youtube";
+export type ImportProvider = "spotify" | "deezer" | "youtube" | "apple";
 
 export interface ParsedUrl {
   provider: ImportProvider;
@@ -38,6 +39,7 @@ export interface ParsedUrl {
  *   https://www.deezer.com/playlist/{playlistId}
  *   https://www.deezer.com/fr/playlist/{playlistId}
  *   https://www.youtube.com/playlist?list={id}, music.youtube.com, youtu.be/...?list= (youtubeImportService)
+ *   https://music.apple.com/{pays}/playlist/[{nom}/]pl.{id} (appleMusicImportService ; id = « pays:pl.id »)
  */
 export function parseProfileUrl(raw: string): ParsedUrl | null {
   const trimmed = raw.trim();
@@ -54,6 +56,10 @@ export function parseProfileUrl(raw: string): ParsedUrl | null {
   if (isYoutubeHost(url)) {
     const id = youtubePlaylistId(url);
     return id ? { provider: "youtube", type: "playlist", id } : null;
+  }
+  if (isAppleMusicHost(url)) {
+    const ref = applePlaylistRef(url);
+    return ref ? { provider: "apple", type: "playlist", id: ref } : null;
   }
 
   const host = url.hostname.replace(/^www\./, "");
@@ -105,7 +111,7 @@ export async function parseProfileLink(raw: string, options?: ResolveOptions): P
   if (short === null) {
     const parsed = parseProfileUrl(trimmed);
     if (!parsed) return null;
-    return { parsed, url: parsed.provider === "youtube" ? canonicalYoutubeUrl(trimmed, parsed.id) : trimmed };
+    return { parsed, url: canonicalUrl(trimmed, parsed) };
   }
   const arrival = await resolveShortLink(short, options);
   const parsed = parseProfileUrl(arrival);
@@ -117,6 +123,14 @@ export async function parseProfileLink(raw: string, options?: ResolveOptions): P
   kept.search = "";
   kept.hash = "";
   return { parsed, url: kept.toString() };
+}
+
+/** L'adresse gardee pour la carte : YouTube et Apple Music reconstruites, les autres telles quelles. */
+function canonicalUrl(raw: string, parsed: ParsedUrl): string {
+  if (parsed.provider === "youtube") return canonicalYoutubeUrl(raw, parsed.id);
+  // Sans le nom ni ?l= : la meme playlist donne la meme carte.
+  if (parsed.provider === "apple") return applePlaylistUrl(parsed.id) ?? raw;
+  return raw;
 }
 
 /**
@@ -155,7 +169,7 @@ export interface ImportedTrack {
   album: string | null;
   cover: string | null;
   externalId: string;
-  provider: "spotify" | "deezer";
+  provider: "spotify" | "deezer" | "apple";
   durationMs: number | null;
   /** D'ou vient le morceau quand ce n'est pas son fournisseur (playlist YouTube retrouvee chez Deezer). */
   importSource?: "youtube";
@@ -204,6 +218,11 @@ export async function fetchPublicPlaylists(parsed: ParsedUrl): Promise<PublicPla
     // Leve YoutubeImportError (privee, introuvable, mix...) : le message va au joueur.
     const info = await fetchYoutubePlaylistInfo(parsed.id);
     return [{ id: info.id, name: info.name, trackCount: info.itemCount, cover: info.cover }];
+  }
+  if (parsed.provider === "apple") {
+    // Leve AppleMusicImportError (privee, page qui a change, Apple muet) : le message va au joueur.
+    const info = await fetchApplePlaylist(parsed.id);
+    return [{ id: parsed.id, name: info.name, trackCount: info.trackCount, cover: info.cover }];
   }
   if (parsed.type === "playlist") {
     return fetchSinglePlaylistInfo(parsed);
@@ -360,12 +379,34 @@ export async function fetchYoutubeTracks(playlistId: string, requested?: number)
   };
 }
 
+/**
+ * Les morceaux d'une playlist Apple Music (reference « pays:identifiant »).
+ * Pas d'extrait chez Apple : comme un morceau Spotify, l'extrait Deezer est
+ * retrouve ensuite par titre, artiste et duree (trackResolution).
+ */
+export async function fetchAppleTracks(ref: string, maxTracks?: number): Promise<CheckedTracks> {
+  const limit = maxTracks ?? PLAYLIST_TRACKS_MAX;
+  const playlist = await fetchApplePlaylist(ref);
+  const tracks: ImportedTrack[] = playlist.tracks.slice(0, limit).map(t => ({
+    title: t.title,
+    artist: t.artist,
+    album: t.album,
+    cover: t.cover,
+    externalId: t.appleId,
+    provider: "apple",
+    durationMs: t.durationMs,
+  }));
+  // La page montre-t-elle tous les titres annonces ? Sinon le reimport ne retire rien de la carte.
+  return { tracks, complete: playlist.tracks.length >= playlist.trackCount };
+}
+
 export async function fetchPlaylistTracks(
   provider: ImportProvider,
   playlistId: string,
   maxTracks?: number,
 ): Promise<ImportedTrack[]> {
   if (provider === "youtube") return (await fetchYoutubeTracks(playlistId, maxTracks)).tracks;
+  if (provider === "apple") return (await fetchAppleTracks(playlistId, maxTracks)).tracks;
   return (await fetchPlaylistTracksChecked(provider, playlistId, maxTracks)).tracks;
 }
 

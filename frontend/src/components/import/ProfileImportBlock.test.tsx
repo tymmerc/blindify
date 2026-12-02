@@ -56,7 +56,7 @@ describe("ProfileImportBlock", () => {
   it("lien inconnu : le dit, sans envoyer", () => {
     render(<ProfileImportBlock hideHeader />)
     fireEvent.change(field(), { target: { value: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC" } })
-    expect(screen.getByText(/pas un lien de playlist spotify, deezer ou youtube/i)).toBeInTheDocument()
+    expect(screen.getByText(/pas un lien de playlist spotify, deezer, youtube ou apple music/i)).toBeInTheDocument()
     expect(importButton()).toBeDisabled()
   })
 
@@ -71,6 +71,34 @@ describe("ProfileImportBlock", () => {
     expect(await screen.findByText("42 morceaux sur 50 retrouvés")).toBeInTheDocument()
     expect(screen.getByText(/pas chez deezer avec un extrait.*les 50 premiers de la playlist/i)).toBeInTheDocument()
     expect(mocks.importSyncAll).toHaveBeenCalledWith("youtube", ["PLabc"], 10, 9)
+  })
+
+  it("playlist Apple Music : reconnue, envoyee sans le nom ni ?l=, importee en entier", async () => {
+    mocks.importPlaylists.mockResolvedValue({ provider: "apple", linkId: 11, playlists: [{ id: "fr:pl.u-AbCdEf123456" }] })
+    mocks.importSyncAll.mockResolvedValue({ synced: 30 })
+    render(<ProfileImportBlock hideHeader />)
+    fireEvent.change(field(), { target: { value: "https://music.apple.com/fr/playlist/ma-playlist/pl.u-AbCdEf123456?l=en" } })
+    expect(screen.getByText(/^playlist apple music$/i)).toBeInTheDocument()
+    fireEvent.click(importButton())
+    await waitFor(() => expect(mocks.importPlaylists).toHaveBeenCalledWith("https://music.apple.com/fr/playlist/pl.u-AbCdEf123456"))
+    expect(await screen.findByText(/30 titres importés/i)).toBeInTheDocument()
+    expect(mocks.importSyncAll).toHaveBeenCalledWith("apple", ["fr:pl.u-AbCdEf123456"], 10, 11)
+  })
+
+  it("lien d'un album Apple Music : dit qu'il faut une playlist, sans envoyer", () => {
+    render(<ProfileImportBlock hideHeader />)
+    fireEvent.change(field(), { target: { value: "https://music.apple.com/fr/album/sous-influence-single/6803083666" } })
+    expect(screen.getByText(/lien apple music n'est pas celui d'une playlist/i)).toBeInTheDocument()
+    expect(importButton()).toBeDisabled()
+    expect(mocks.importPlaylists).not.toHaveBeenCalled()
+  })
+
+  it("erreur Apple Music du serveur (playlist illisible) : son message, tel quel", async () => {
+    mocks.importPlaylists.mockRejectedValue(new Error("On n'arrive pas à lire cette playlist Apple Music. Vérifie qu'elle est partagée publiquement."))
+    render(<ProfileImportBlock hideHeader />)
+    fireEvent.change(field(), { target: { value: "https://music.apple.com/us/playlist/pl.u-abc" } })
+    fireEvent.click(importButton())
+    expect(await screen.findByRole("alert")).toHaveTextContent(/lire cette playlist apple music.*partagée publiquement/i)
   })
 
   it("lien d'une video YouTube : dit qu'il faut la playlist, sans envoyer", () => {
@@ -120,15 +148,16 @@ describe("ProfileImportBlock", () => {
     fireEvent.click(importButton())
     const alert = await screen.findByRole("alert")
     expect(alert).toHaveTextContent(/spotify ne laisse pas les applis lire ses propres playlists/i)
+    expect(alert).toHaveTextContent(/colle un lien deezer ou apple music/i)
     expect(alert).not.toHaveTextContent(/aucune playlist publique/i)
     // L'appel est fait quand meme : si Spotify rouvre ces playlists, l'import repart.
     expect(mocks.importPlaylists).toHaveBeenCalledWith("https://open.spotify.com/playlist/37i9dQZF1EpsT1zA5JWKyo?si=x")
   })
 
-  it("« Où trouver ton lien ? » : les etapes pour Spotify, Deezer et YouTube", () => {
+  it("« Où trouver ton lien ? » : les etapes pour Spotify, Deezer, YouTube et Apple Music", () => {
     render(<ProfileImportBlock hideHeader />)
     fireEvent.click(screen.getByText(/où trouver ton lien/i))
-    expect(screen.getAllByText(/copier le lien/i)).toHaveLength(3)
+    expect(screen.getAllByText(/copier le lien/i)).toHaveLength(4)
     expect(screen.getByRole("link", { name: /ouvrir spotify/i })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /ouvrir deezer/i })).toBeInTheDocument()
   })

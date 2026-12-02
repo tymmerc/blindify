@@ -522,7 +522,7 @@ export const clientApi = {
     return request("/api/games/history")
   },
   async importPlaylists(url: string): Promise<{
-    provider: "spotify" | "deezer" | "youtube"
+    provider: "spotify" | "deezer" | "youtube" | "apple"
     type: "user" | "playlist"
     linkId: number | null
     playlists: Array<{ id: string; name: string; trackCount: number; cover: string | null }>

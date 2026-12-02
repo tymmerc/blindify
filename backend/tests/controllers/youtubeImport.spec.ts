@@ -198,7 +198,7 @@ describe("POST /api/import/sync-all (YouTube)", () => {
 
   it("provider inconnu toujours refuse", async () => {
     const res = fakeRes();
-    await importController.syncAll(req({ provider: "apple", playlistIds: ["x"] }), res);
+    await importController.syncAll(req({ provider: "soundcloud", playlistIds: ["x"] }), res);
     expect(res.body.error?.code).toBe("invalid_provider");
   });
 });
