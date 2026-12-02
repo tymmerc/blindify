@@ -121,7 +121,7 @@ function clean(value: unknown): string {
 }
 
 function scriptContent(html: string, attribute: RegExp): string | null {
-  const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  const re = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
   for (let m = re.exec(html); m; m = re.exec(html)) {
     if (attribute.test(m[1])) return m[2];
   }

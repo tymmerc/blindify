@@ -115,6 +115,12 @@ describe("parseApplePlaylistPage", () => {
     expect(parseApplePlaylistPage(html)).toBeNull();
   });
 
+  it.each(["</script >", "</SCRIPT>", "</script\n>"])("balise de fin tolerante : %s", end => {
+    const json = JSON.stringify({ data: [{ data: { sections: [{ items: [{ id: "track-lockup - pl.x - 42", title: "Titre", artistName: "Artiste", duration: 1000 }] }] } }] });
+    const page = parseApplePlaylistPage(`<SCRIPT id="serialized-server-data" type="application/json">${json}${end}<p>suite</p>`);
+    expect(page?.tracks).toEqual([expect.objectContaining({ appleId: "42", title: "Titre", artist: "Artiste" })]);
+  });
+
   it("nettoie et tronque titre et artiste", () => {
     const html = `<script id="serialized-server-data">${JSON.stringify({ data: [{ data: { sections: [{ items: [
       { id: "track-lockup - pl.x - 42", title: `  Un\u0000titre\n  long ${"a".repeat(300)}`, artistName: " Artiste\t ", duration: 1000 },
