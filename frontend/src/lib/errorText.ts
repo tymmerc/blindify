@@ -5,6 +5,11 @@ import { ApiError } from "./apiClient"
 // navigateur ou d'un proxy, en anglais : "Failed to fetch" (Chrome), "Load
 // failed" (Safari), "Bad Gateway"... On ne l'affiche jamais tel quel.
 
+/** Partie rapide : le serveur n'a trouve aucune playlist derriere le lien. */
+export function isNoPlaylists(err: unknown): boolean {
+  return err instanceof ApiError && err.code === "no_playlists"
+}
+
 /** Message du backend s'il en a un, sinon `fallback`. */
 export function playerErrorText(err: unknown, fallback: string): string {
   return err instanceof ApiError && err.code && err.message ? err.message : fallback

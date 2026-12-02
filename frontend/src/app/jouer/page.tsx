@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, ArrowRight, Plus, LogIn, Check, ExternalLink, Loader2 } from "lucide-react"
 import { api } from "@/lib/api"
-import { recognizeMusicLink } from "@/lib/musicLink"
+import { noPlaylistText, recognizeMusicLink } from "@/lib/musicLink"
 import { YOUTUBE_REFUSAL, youtubeDetail, youtubeSummary, type YoutubeImportReport } from "@/lib/youtubeImport"
 import { publicPath } from "@/lib/publicPath"
 import { DiscordHint } from "@/components/DiscordPlay"
@@ -198,7 +198,7 @@ export default function EntryWizard() {
       if (count === 0) {
         setImportError(
           ids.length === 0
-            ? "Aucune playlist publique trouvée sur ce profil. Vérifie que tes playlists sont publiques, ou colle le lien d'une playlist."
+            ? noPlaylistText(link, "Aucune playlist publique trouvée sur ce profil. Vérifie que tes playlists sont publiques, ou colle le lien d'une playlist.")
             : "Aucun titre n'a pu être récupéré pour l'instant. Réessaie dans un moment."
         )
         setImporting(false)

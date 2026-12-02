@@ -7,6 +7,8 @@ import type { SoloTrack } from "@/lib/types"
 import { SoloGameClient } from "@/components/game/SoloGameClient"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
+import { isNoPlaylists } from "@/lib/errorText"
+import { noPlaylistText } from "@/lib/musicLink"
 
 type QuickSession = {
   id: number
@@ -64,6 +66,7 @@ function QuickPlayInner() {
         } else {
           userMessage = raw || "Impossible de préparer le jeu. Vérifie l'URL et réessaie."
         }
+        if (isNoPlaylists(err)) userMessage = noPlaylistText(profileUrl, userMessage)
         setError(userMessage)
       } finally {
         if (active) setLoading(false)

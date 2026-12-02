@@ -94,3 +94,28 @@ export function recognizeMusicLink(raw: string): MusicLinkRecognition {
 
   return { kind: "unknown" }
 }
+
+/**
+ * Les playlists faites par Spotify lui-meme (tops, Daily Mix, mixes perso) ont
+ * un id en 37i9dQZF1. Depuis fin 2024, Spotify les ferme aux applis tierces :
+ * son API repond 404 et le serveur ne trouve rien. L'appel reste fait (si
+ * Spotify les rouvre, ca remarchera), seul le message change quand il ne rend
+ * rien. Un lien court (spotify.link) ne montre pas l'id : il garde le message
+ * general.
+ */
+const SPOTIFY_OWN_PLAYLIST_ID = /^37i9dQZF1/
+
+export const SPOTIFY_OWN_PLAYLIST_TEXT =
+  "Spotify ne laisse pas les applis lire ses propres playlists (tops, mixes perso). Copie les titres dans une playlist publique à toi, ou colle un lien Deezer."
+
+export function isSpotifyOwnPlaylist(raw: string): boolean {
+  const found = recognizeMusicLink(raw)
+  if (found.kind !== "ok" || found.provider !== "spotify" || found.type !== "playlist") return false
+  const id = new URL(found.url).pathname.split("/")[2] ?? ""
+  return SPOTIFY_OWN_PLAYLIST_ID.test(id)
+}
+
+/** Le message quand un lien n'a donne aucune playlist : le juste pour une playlist de Spotify, sinon `fallback`. */
+export function noPlaylistText(raw: string, fallback: string): string {
+  return isSpotifyOwnPlaylist(raw) ? SPOTIFY_OWN_PLAYLIST_TEXT : fallback
+}

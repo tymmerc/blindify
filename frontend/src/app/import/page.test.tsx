@@ -46,6 +46,20 @@ describe("/import", () => {
     await waitFor(() => expect(mocks.importSync).toHaveBeenCalledWith("deezer", "908622995", 42))
   })
 
+  it("playlist faite par Spotify et rien trouve : le message juste ; une autre playlist vide : rien de change", async () => {
+    mocks.importPlaylists.mockResolvedValue({ provider: "spotify", type: "playlist", linkId: 42, notice: "", playlists: [] })
+    render(<ImportPage />)
+    const input = screen.getByPlaceholderText(/open\.spotify\.com\/user/)
+    fireEvent.change(input, { target: { value: "https://open.spotify.com/playlist/37i9dQZF1DX0QqahDuqmRY" } })
+    fireEvent.click(screen.getByRole("button", { name: "Chercher" }))
+    expect(await screen.findByText(/Spotify ne laisse pas les applis lire ses propres playlists/)).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: "https://open.spotify.com/playlist/4rOoJ6Egrf8K2IrywzwOMk" } })
+    fireEvent.click(screen.getByRole("button", { name: "Chercher" }))
+    expect(await screen.findByText(/Colle le lien de ton profil Spotify ou Deezer/)).toBeInTheDocument()
+    expect(screen.queryByText(/Spotify ne laisse pas les applis/)).not.toBeInTheDocument()
+  })
+
   it("le message du serveur passe tel quel", async () => {
     mocks.importPlaylists.mockRejectedValue(new Error("Spotify ne répond pas en ce moment. Réessaie dans une minute, ou colle le lien Deezer de la même playlist."))
     render(<ImportPage />)
