@@ -63,8 +63,8 @@ export default function ConditionsPage() {
           <Section title="La musique, en écoute privée" accent="#7d9471">
             <p>
               Blindz n&apos;héberge aucune musique. Les extraits de 30 secondes sont fournis par Deezer, y
-              compris pour les playlists importées depuis Spotify, qui ne sert qu&apos;à lire la liste des
-              morceaux. Pour importer une playlist, elle doit être publique.
+              compris pour les playlists importées depuis Spotify ou Apple Music, qui ne servent qu&apos;à lire
+              la liste des morceaux. Pour importer une playlist, elle doit être publique.
             </p>
             {/* T33 (08/11/2026) : texte propose, a valider par Tym. La phrase sur les conditions de YouTube est exigee par Google. */}
             <p className="mt-3">
@@ -130,7 +130,7 @@ export default function ConditionsPage() {
 
           <Section title="Les marques" accent="#c65133">
             <p>
-              Spotify, Deezer, Discord et YouTube sont des marques qui appartiennent à leurs propriétaires. Blindz est
+              Spotify, Deezer, Apple Music, Discord et YouTube sont des marques qui appartiennent à leurs propriétaires. Blindz est
               un projet indépendant : il n&apos;est ni lié à ces services, ni soutenu par eux. Les titres, les
               pochettes et les extraits restent la propriété de leurs ayants droit.
             </p>

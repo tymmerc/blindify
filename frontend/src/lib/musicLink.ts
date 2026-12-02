@@ -16,8 +16,13 @@
  * seulement les playlists (?list=, music.youtube.com/browse/VL...). Une video
  * seule, un mix automatique ou les listes privees par nature (J'aime, A
  * regarder plus tard) sont refuses tout de suite, avec la raison.
+ *
+ * Apple Music (backend/src/services/appleMusicImportService.ts) : seulement
+ * les playlists, music.apple.com/{pays}/playlist/[{nom}/]pl.{id}. L'adresse
+ * rendue est reconstruite (sans le nom ni ?l=). Un album, un titre ou un
+ * artiste sont refuses tout de suite.
  */
-export type MusicLinkProvider = "spotify" | "deezer" | "youtube"
+export type MusicLinkProvider = "spotify" | "deezer" | "youtube" | "apple"
 export type YoutubeRefusal = "video" | "mix" | "private"
 
 export type MusicLinkRecognition =
@@ -25,6 +30,7 @@ export type MusicLinkRecognition =
   | { kind: "ok"; provider: MusicLinkProvider; type: "user" | "playlist"; url: string }
   | { kind: "short"; provider: MusicLinkProvider; url: string }
   | { kind: "refused"; provider: "youtube"; reason: YoutubeRefusal }
+  | { kind: "refused"; provider: "apple"; reason: "not_playlist" }
   | { kind: "unknown" }
 
 const SHORT_HOSTS: Record<string, MusicLinkProvider> = {
@@ -36,6 +42,21 @@ const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/
 const DEEZER_ID = /^\d{1,20}$/
 const YOUTUBE_HOSTS = new Set(["youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"])
 const YOUTUBE_LIST = /^[A-Za-z0-9_-]{2,64}$/
+const APPLE_PLAYLIST_ID = /^pl\.(u-)?[A-Za-z0-9]{1,64}$/
+
+export const APPLE_NOT_PLAYLIST_TEXT = "Ce lien Apple Music n'est pas celui d'une playlist. Sur la playlist : Partager, puis Copier le lien."
+
+function recognizeAppleMusic(url: URL): MusicLinkRecognition {
+  if (url.port || url.username || url.password) return { kind: "unknown" }
+  const segments = url.pathname.split("/").filter(Boolean)
+  const country = (segments[0] ?? "").toLowerCase()
+  const id = segments[segments.length - 1] ?? ""
+  if (segments[1] === "playlist" && segments.length >= 3 && segments.length <= 4 && /^[a-z]{2}$/.test(country) && APPLE_PLAYLIST_ID.test(id)) {
+    return { kind: "ok", provider: "apple", type: "playlist", url: `https://music.apple.com/${country}/playlist/${id}` }
+  }
+  if (/^(album|song|artist|music-video|station)$/.test(segments[1] ?? "")) return { kind: "refused", provider: "apple", reason: "not_playlist" }
+  return { kind: "unknown" }
+}
 
 function recognizeYoutube(url: URL, host: string): MusicLinkRecognition {
   const browse = host === "music.youtube.com" ? url.pathname.match(/^\/browse\/VL([A-Za-z0-9_-]{2,64})\/?$/) : null
@@ -72,6 +93,7 @@ export function recognizeMusicLink(raw: string): MusicLinkRecognition {
 
   const host = url.hostname.toLowerCase().replace(/^www\./, "")
   if (YOUTUBE_HOSTS.has(host)) return recognizeYoutube(url, host)
+  if (url.hostname.toLowerCase() === "music.apple.com") return recognizeAppleMusic(url)
 
   if (host === "open.spotify.com") {
     const segments = url.pathname.split("/").filter(Boolean).filter(s => !/^intl-[a-z]{2}$/i.test(s))
@@ -106,7 +128,7 @@ export function recognizeMusicLink(raw: string): MusicLinkRecognition {
 const SPOTIFY_OWN_PLAYLIST_ID = /^37i9dQZF1/
 
 export const SPOTIFY_OWN_PLAYLIST_TEXT =
-  "Spotify ne laisse pas les applis lire ses propres playlists (tops, mixes perso). Copie les titres dans une playlist publique à toi, ou colle un lien Deezer."
+  "Spotify ne laisse pas les applis lire ses propres playlists (tops, mixes perso). Copie les titres dans une playlist publique à toi, ou colle un lien Deezer ou Apple Music."
 
 export function isSpotifyOwnPlaylist(raw: string): boolean {
   const found = recognizeMusicLink(raw)

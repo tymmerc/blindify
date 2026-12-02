@@ -23,7 +23,7 @@ describe("Page /conditions/", () => {
     expect(sectionText("Ton comportement")).toMatch(/pseudo/)
     expect(sectionText("L'âge pour jouer")).toMatch(/15 ans/)
     expect(sectionText("Ton compte Discord")).toMatch(/Applications autorisées/)
-    expect(sectionText("Les marques")).toMatch(/Spotify, Deezer, Discord et YouTube/)
+    expect(sectionText("Les marques")).toMatch(/Spotify, Deezer, Apple Music, Discord et YouTube/)
     expect(sectionText("Changements et droit applicable")).toMatch(/droit français/)
   })
 

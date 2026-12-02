@@ -21,7 +21,7 @@ export default function ImportPage() {
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState<string | null>(null) // playlistId or "__all__"
   const [error, setError] = useState<string | null>(null)
-  const [provider, setProvider] = useState<"spotify" | "deezer" | "youtube" | null>(null)
+  const [provider, setProvider] = useState<"spotify" | "deezer" | "youtube" | "apple" | null>(null)
   const [linkId, setLinkId] = useState<number | null>(null)
   const [playlists, setPlaylists] = useState<ImportedPlaylist[]>([])
   const [notice, setNotice] = useState<string | null>(null)
@@ -120,7 +120,7 @@ export default function ImportPage() {
             </Link>
             <div className="space-y-1">
               <h1 className="font-display text-3xl font-semibold sm:text-4xl">Importe ta <em className="font-medium italic text-terra-txt">musique</em></h1>
-              <p className="text-[15px] text-ink-2">Colle ton lien Spotify, Deezer ou YouTube pour récupérer tes titres.</p>
+              <p className="text-[15px] text-ink-2">Colle ton lien Spotify, Deezer, YouTube ou Apple Music pour récupérer tes titres.</p>
             </div>
           </div>
         </div>
@@ -304,7 +304,7 @@ export default function ImportPage() {
                           />
                         ) : (
                           <div className="grid h-full w-full place-items-center font-display text-4xl text-[rgb(var(--c-ink)/.25)]">
-                            {provider === "spotify" ? "S" : "D"}
+                            {provider === "spotify" ? "S" : provider === "apple" ? "A" : "D"}
                           </div>
                         )}
                       </div>
