@@ -44,7 +44,7 @@ export function DiscordMusicStep({ mode, onContinue, entering = false, error = n
         Ta musique <em className="text-terra-txt">pour ce soir</em>
       </h1>
       <p className="mb-5 mt-3 text-[15px] leading-snug">
-        La partie pioche dans la musique de chaque joueur du salon. Colle le lien d&apos;une playlist Spotify, Deezer ou YouTube, ou choisis
+        La partie pioche dans la musique de chaque joueur du salon. Colle le lien d&apos;une playlist Spotify, Deezer, YouTube ou Apple Music, ou choisis
         une de celles que tu as déjà amenées.
       </p>
 

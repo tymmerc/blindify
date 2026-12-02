@@ -78,6 +78,35 @@ describe("recognizeMusicLink", () => {
     expect(recognizeMusicLink(raw)).toEqual({ kind: "unknown" })
   })
 
+  it.each([
+    ["https://music.apple.com/fr/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb", "https://music.apple.com/fr/playlist/pl.f4d106fed2bd41149aaacabb233eb5eb"],
+    ["https://music.apple.com/us/playlist/pl.u-AbCdEf123456", "https://music.apple.com/us/playlist/pl.u-AbCdEf123456"],
+    ["music.apple.com/fr/playlist/nom/pl.u-AbCdEf123456?l=en", "https://music.apple.com/fr/playlist/pl.u-AbCdEf123456"],
+    ["http://music.apple.com/GB/playlist/easy-hits/pl.725376c1e6b14915b7e27a919db39c52/", "https://music.apple.com/gb/playlist/pl.725376c1e6b14915b7e27a919db39c52"],
+  ])("playlist Apple Music, adresse reconstruite : %s", (raw, url) => {
+    expect(recognizeMusicLink(raw)).toEqual({ kind: "ok", provider: "apple", type: "playlist", url })
+  })
+
+  it.each([
+    "https://music.apple.com/fr/album/sous-influence-single/6803083666",
+    "https://music.apple.com/fr/song/sous-influence/6803083669",
+    "https://music.apple.com/fr/artist/eddy-de-pretto/1047291141",
+  ])("lien Apple Music qui n'est pas une playlist, refuse avec la raison : %s", raw => {
+    expect(recognizeMusicLink(raw)).toEqual({ kind: "refused", provider: "apple", reason: "not_playlist" })
+  })
+
+  it.each([
+    "https://music.apple.com.evil.com/fr/playlist/x/pl.abc",
+    "https://music.apple.com@evil.com/fr/playlist/x/pl.abc",
+    "https://evil.com@music.apple.com/fr/playlist/x/pl.abc",
+    "https://music.apple.com:8443/fr/playlist/x/pl.abc",
+    "https://music.apple.com/fr/playlist/x/pl.abc-def",
+    "https://music.apple.com/playlist/x/pl.abc",
+    "https://itunes.apple.com/fr/playlist/x/pl.abc",
+  ])("lien Apple Music suspect ou mal forme, non reconnu : %s", raw => {
+    expect(recognizeMusicLink(raw)).toEqual({ kind: "unknown" })
+  })
+
   it("vide : rien a dire", () => {
     expect(recognizeMusicLink("   ")).toEqual({ kind: "empty" })
   })
@@ -106,5 +135,9 @@ describe("playlists faites par Spotify (id en 37i9dQZF1, fermees aux applis)", (
   it("noPlaylistText : le message juste pour elles, le message habituel sinon", () => {
     expect(noPlaylistText("https://open.spotify.com/playlist/37i9dQZF1DX0QqahDuqmRY", "habituel")).toBe(SPOTIFY_OWN_PLAYLIST_TEXT)
     expect(noPlaylistText("https://open.spotify.com/playlist/4rOoJ6Egrf8K2IrywzwOMk", "habituel")).toBe("habituel")
+  })
+
+  it("le message propose aussi un lien Deezer ou Apple Music", () => {
+    expect(SPOTIFY_OWN_PLAYLIST_TEXT).toMatch(/colle un lien Deezer ou Apple Music\.$/)
   })
 })

@@ -68,8 +68,8 @@ export default function ConfidentialitePage() {
               </Item>
               <Item>
                 <strong>Les métadonnées des titres</strong> que tu importes depuis un lien de profil public
-                Spotify ou Deezer (titre, artiste, extrait). On ne récupère rien de ton compte Spotify ou
-                Deezer, juste ce qui est nécessaire pour construire la partie à partir du lien que tu
+                Spotify ou Deezer, ou d&apos;une playlist Apple Music (titre, artiste, extrait). On ne récupère
+                rien de ton compte Spotify, Deezer ou Apple, juste ce qui est nécessaire pour construire la partie à partir du lien que tu
                 fournis.
               </Item>
               {/* T33 (08/11/2026) : texte propose, a valider par Tym. Exige par Google (regles de l'API YouTube). */}

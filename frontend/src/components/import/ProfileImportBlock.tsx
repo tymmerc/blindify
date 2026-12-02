@@ -5,7 +5,7 @@ import { Check, ExternalLink, Loader2 } from "lucide-react"
 import { api } from "@/lib/api"
 import { importErrorText } from "@/lib/errorText"
 import { followExternalLink } from "@/lib/externalLink"
-import { noPlaylistText, recognizeMusicLink, type MusicLinkRecognition } from "@/lib/musicLink"
+import { APPLE_NOT_PLAYLIST_TEXT, noPlaylistText, recognizeMusicLink, type MusicLinkRecognition } from "@/lib/musicLink"
 import { YOUTUBE_REFUSAL, youtubeDetail, youtubeSummary, type YoutubeImportReport } from "@/lib/youtubeImport"
 
 /**
@@ -32,7 +32,7 @@ type ProfileImportBlockProps = {
   hideHeader?: boolean
 }
 
-const PROVIDER_NAME = { spotify: "Spotify", deezer: "Deezer", youtube: "YouTube" } as const
+const PROVIDER_NAME = { spotify: "Spotify", deezer: "Deezer", youtube: "YouTube", apple: "Apple Music" } as const
 
 function recognitionText(r: MusicLinkRecognition): { text: string; tone: "ok" | "warn" } | null {
   if (r.kind === "ok") {
@@ -48,10 +48,10 @@ function recognitionText(r: MusicLinkRecognition): { text: string; tone: "ok" | 
     return { text: `Lien court ${PROVIDER_NAME[r.provider]} : on l'ouvre pour toi à l'import`, tone: "ok" }
   }
   if (r.kind === "refused") {
-    return { text: YOUTUBE_REFUSAL[r.reason], tone: "warn" }
+    return { text: r.provider === "apple" ? APPLE_NOT_PLAYLIST_TEXT : YOUTUBE_REFUSAL[r.reason], tone: "warn" }
   }
   if (r.kind === "unknown") {
-    return { text: "Ce n'est pas un lien de playlist Spotify, Deezer ou YouTube, ni de profil Spotify ou Deezer.", tone: "warn" }
+    return { text: "Ce n'est pas un lien de playlist Spotify, Deezer, YouTube ou Apple Music, ni de profil Spotify ou Deezer.", tone: "warn" }
   }
   return null
 }
@@ -252,6 +252,7 @@ export function ProfileImportBlock({ accent = "#c65133", onImportingChange, onIm
           <li><strong>Spotify</strong> : sur la playlist, « Partager » puis « Copier le lien ».</li>
           <li><strong>Deezer</strong> : sur la playlist, « Partager » puis « Copier le lien », ou l&apos;adresse de la playlist sur deezer.com.</li>
           <li><strong>YouTube</strong> et <strong>YouTube Music</strong> : sur la playlist, « Partager » puis « Copier le lien ». Le son vient de Deezer : on y retrouve chaque morceau, ceux qui n&apos;y sont pas sont laissés de côté.</li>
+          <li><strong>Apple Music</strong> : sur la playlist, « Partager » puis « Copier le lien ». Le son vient de Deezer, comme pour Spotify.</li>
           <li>La playlist doit être publique (ou non répertoriée pour YouTube).</li>
         </ul>
         <div className="mt-2.5 flex flex-wrap gap-2">

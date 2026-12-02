@@ -49,6 +49,18 @@ describe("/import", () => {
     expect(await screen.findByText("92 titres importés")).toBeInTheDocument()
   })
 
+  it("playlist Apple Music : un clic aussi, jusqu'au sync-all", async () => {
+    mocks.importPlaylists.mockResolvedValue({
+      provider: "apple", type: "playlist", linkId: 43, notice: "",
+      playlists: [{ id: "pl.u-abc", name: "Playlist", trackCount: 40, cover: null }],
+    })
+    mocks.importSyncAll.mockResolvedValue({ synced: 40, total: 40, failed: 0 })
+    const input = paste("https://music.apple.com/fr/playlist/ma-playlist/pl.u-abc")
+    fireEvent.submit(input.closest("form")!)
+    await waitFor(() => expect(mocks.importSyncAll).toHaveBeenCalledWith("apple", ["pl.u-abc"], 10, 43))
+    expect(await screen.findByText("40 titres importés")).toBeInTheDocument()
+  })
+
   it("recliquer ne relance pas la recherche en rafale", async () => {
     paste(SHORT)
     for (let i = 0; i < 4; i++) {

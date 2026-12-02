@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, ArrowRight, Plus, LogIn, Check, ExternalLink, Loader2 } from "lucide-react"
 import { api } from "@/lib/api"
-import { noPlaylistText, recognizeMusicLink } from "@/lib/musicLink"
+import { APPLE_NOT_PLAYLIST_TEXT, noPlaylistText, recognizeMusicLink } from "@/lib/musicLink"
 import { YOUTUBE_REFUSAL, youtubeDetail, youtubeSummary, type YoutubeImportReport } from "@/lib/youtubeImport"
 import { publicPath } from "@/lib/publicPath"
 import { DiscordHint } from "@/components/DiscordPlay"
@@ -355,7 +355,7 @@ export default function EntryWizard() {
           <h1 className="font-display text-3xl font-semibold text-ink sm:text-4xl">
             Ta <em className="font-medium italic text-terra-txt">musique</em>
           </h1>
-          <p className="text-sm text-ink-2">Colle ton lien Spotify, Deezer ou YouTube pour jouer avec tes propres titres.</p>
+          <p className="text-sm text-ink-2">Colle ton lien Spotify, Deezer, YouTube ou Apple Music pour jouer avec tes propres titres.</p>
         </div>
         {/* Sur PC : saisie a gauche, aides/tutos en colonne a droite. Mobile : pile inchangee. */}
         <div className="mt-9 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-10">
@@ -440,8 +440,8 @@ export default function EntryWizard() {
           {formatError && !importError && (
             <p className="text-center text-[12px] font-bold text-rouge-txt">
               {recognition.kind === "refused"
-                ? YOUTUBE_REFUSAL[recognition.reason]
-                : "Lien non reconnu. Mets un lien de playlist Spotify, Deezer ou YouTube, ou de profil Spotify ou Deezer."}
+                ? recognition.provider === "apple" ? APPLE_NOT_PLAYLIST_TEXT : YOUTUBE_REFUSAL[recognition.reason]
+                : "Lien non reconnu. Mets un lien de playlist Spotify, Deezer, YouTube ou Apple Music, ou de profil Spotify ou Deezer."}
             </p>
           )}
 

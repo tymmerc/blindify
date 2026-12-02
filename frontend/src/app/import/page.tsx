@@ -29,7 +29,7 @@ export default function ImportPage() {
             </Link>
             <div className="space-y-1">
               <h1 className="font-display text-3xl font-semibold sm:text-4xl">Importe ta <em className="font-medium italic text-terra-txt">musique</em></h1>
-              <p className="text-[15px] text-ink-2">Colle ton lien Spotify, Deezer ou YouTube pour récupérer tes titres.</p>
+              <p className="text-[15px] text-ink-2">Colle ton lien Spotify, Deezer, YouTube ou Apple Music pour récupérer tes titres.</p>
             </div>
           </div>
         </div>

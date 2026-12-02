@@ -9,6 +9,7 @@ import {
 } from "../services/profileImportService";
 import { deezerPreviewService } from "../services/deezerPreviewService";
 import { YoutubeImportError } from "../services/youtubeImportService";
+import { AppleMusicImportError } from "../services/appleMusicImportService";
 import type { ImportProvider } from "../services/profileImportService";
 
 function shuffle<T>(arr: T[]): T[] {
@@ -164,8 +165,8 @@ export const quickPlayController = {
         },
       });
     } catch (err) {
-      // Playlist YouTube privee, introuvable, mix, API muette : le message dit quoi faire.
-      if (err instanceof YoutubeImportError) {
+      // Playlist YouTube ou Apple Music privee, introuvable, mix, service muet : le message dit quoi faire.
+      if (err instanceof YoutubeImportError || err instanceof AppleMusicImportError) {
         fail(res, err.code, err.message, err.status);
         return;
       }
