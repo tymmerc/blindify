@@ -1,0 +1,7 @@
+# cross-spawn < 7.1.0 : injection de commande sous Windows seulement. Le backend
+# tourne sur Linux (node:22-alpine), il n'est pas concerne.
+# La copie du backend est corrigee (7.1.2 dans backend/package-lock.json). Reste
+# celle du npm livre avec node:22-alpine (npm 10.9.9) : aucun npm publie ne
+# l'embarque corrigee au 02/12/2026.
+# A retirer des qu'une image node:22-alpine livre un npm avec cross-spawn >= 7.1.0.
+CVE-2026-137199 exp:2027-01-31
