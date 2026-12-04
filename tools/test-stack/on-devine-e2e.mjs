@@ -72,7 +72,7 @@ try {
   else bad("pas de groupe radio « On devine » chez l'hote")
   if (await choice(page, "Titre et artiste").isChecked()) ok("salle neuve : « Titre et artiste » coche")
   else bad("salle neuve : « Titre et artiste » n'est pas coche")
-  await page.getByRole("button", { name: "3", exact: true }).click()
+  await page.getByRole("button", { name: "5", exact: true }).click()
   await page.getByRole("button", { name: "15s", exact: true }).click()
   // Au clavier : focus sur le choix coche, fleche a droite deux fois.
   await choice(page, "Titre et artiste").focus()
