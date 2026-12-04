@@ -10,7 +10,7 @@ import { AMBER, BLUE, FaqList, GuideShell, Li, Section, faqJsonLd, webPageJsonLd
 const URL = "https://blindz.app/blind-test-en-ligne-gratuit/"
 const TITLE = "Blind test en ligne gratuit, sans inscription, sur les playlists des joueurs"
 const DESC =
-  "Blind test en ligne gratuit, sans compte, sans appli ni pub : chaque joueur colle sa playlist Spotify ou Deezer, et on joue à table ou à distance, jusqu'à 12."
+  "Blind test en ligne gratuit, sans compte, sans appli ni pub : chaque joueur colle sa playlist Spotify, Deezer ou Apple Music, et on joue à table ou à distance."
 const UPDATED = "2026-11-16"
 
 export const metadata: Metadata = {
@@ -31,7 +31,7 @@ const FAQ = [
   },
   {
     q: "D'où vient la musique ?",
-    a: "Des playlists des joueurs. Chacun colle le lien de son profil ou d'une playlist publique Spotify ou Deezer, et la partie est générée à partir de ces morceaux. Les deux plateformes peuvent se mélanger dans la même partie.",
+    a: "Des playlists des joueurs. Chacun colle le lien de son profil Spotify ou Deezer, ou d'une playlist publique (Apple Music et YouTube compris), et la partie est générée à partir de ces morceaux. Tout peut se mélanger dans la même partie.",
   },
   {
     q: "On peut jouer à distance, chacun chez soi ?",
@@ -49,7 +49,7 @@ export default function Page() {
       tag="Guide"
       tagColor={AMBER}
       title={<>Un blind test en ligne <em className="font-medium italic text-vermillon-txt">gratuit</em>, sans inscription</>}
-      intro="Blindz est un blind test en ligne gratuit : pas de compte à créer, pas d'application, pas de pub. Chaque joueur colle le lien d'une playlist Spotify ou Deezer, et la partie se lance dans le navigateur, autour d'une table ou chacun chez soi. Voilà ce qu'il faut et comment ça se passe."
+      intro="Blindz est un blind test en ligne gratuit : pas de compte à créer, pas d'application, pas de pub. Chaque joueur colle le lien d'une playlist Spotify, Deezer, Apple Music ou YouTube, et la partie se lance dans le navigateur, autour d'une table ou chacun chez soi. Voilà ce qu'il faut et comment ça se passe."
       updated="16 novembre 2026"
       currentHref="/blind-test-en-ligne-gratuit/"
       heroCta
@@ -64,7 +64,7 @@ export default function Page() {
             <span><strong>Un pseudo.</strong> On ne te demande ni adresse mail ni mot de passe : tu le tapes et tu joues. Ton historique de parties reste un an sans compte, tant que tu restes sur le même navigateur.</span>
           </Li>
           <Li>
-            <span><strong>Un lien.</strong> Celui de ton profil Spotify ou Deezer, ou d'une playlist publique. C'est de là que viennent les morceaux. Il faut juste que ce soit public : les titres likés sur Spotify ne le sont pas, mets-les dans une playlist publique avant. Le pas-à-pas est dans le guide du <Link href="/blind-test-spotify/">blind test Spotify</Link>, et le tuto{" "}<Link href="/comment-faire-un-blind-test-sur-spotify/">comment faire un blind test sur Spotify</Link> montre aussi la version sans site, avec un animateur.</span>
+            <span><strong>Un lien.</strong> Celui de ton profil Spotify ou Deezer, ou d'une playlist publique, Apple Music et YouTube compris. C'est de là que viennent les morceaux. Il faut juste que ce soit public : les titres likés sur Spotify ne le sont pas, mets-les dans une playlist publique avant. Le pas-à-pas est dans le guide du <Link href="/blind-test-spotify/">blind test Spotify</Link>, et le tuto{" "}<Link href="/comment-faire-un-blind-test-sur-spotify/">comment faire un blind test sur Spotify</Link> montre aussi la version sans site, avec un animateur.</span>
           </Li>
         </ul>
       </Section>
@@ -128,7 +128,7 @@ export default function Page() {
           <Li color="var(--line)"><span>À plusieurs téléphones (autour d'une table ou à distance), les manches durent 10, 15, 20 ou 30 secondes (30 par défaut), et une partie fait 5, 10, 15 ou 20 manches. Dix manches, c'est cinq à dix minutes. Quand vous êtes nombreux, prenez 15 ou 20 manches, sinon tout le monde n'aura pas un de ses morceaux qui passe.</span></Li>
           <Li color="var(--line)"><span>Titre et artiste : 1 000 points si tu réponds tout de suite, 500 au dernier moment, la moitié pour l'un des deux. Le bon « qui a mis quoi » en rapporte 200 (cette question disparaît si une seule personne a importé de la musique), et enchaîner les bonnes réponses donne jusqu'à 500 points de bonus. Sur un seul téléphone, c'est plus simple : 3 points pour titre et artiste, 1 point pour l'un des deux, parties de 5, 10 ou 15 manches.</span></Li>
           <Li color="var(--line)"><span>La correction est tolérante : fautes de frappe, accents, le « feat. » oublié, le titre et l'artiste inversés, ça passe.</span></Li>
-          <Li color="var(--line)"><span>Spotify et Deezer se mélangent dans la même partie. Un joueur peut venir de l'un, un autre de l'autre.</span></Li>
+          <Li color="var(--line)"><span>Spotify, Deezer, Apple Music et YouTube se mélangent dans la même partie : chacun vient avec l'appli qu'il utilise.</span></Li>
         </ul>
       </Section>
 

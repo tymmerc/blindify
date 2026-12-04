@@ -62,7 +62,7 @@ function QuickPlayInner() {
         if (raw.includes("no_tracks") || raw.includes("Aucun titre") || raw.includes("no_playlists")) {
           userMessage = "Aucune playlist publique trouvée pour ce profil. Vérifie que tes playlists sont en mode public."
         } else if (raw.includes("invalid") || raw.includes("URL") || raw.includes("unsupported")) {
-          userMessage = "L'URL n'est pas reconnue. Colle un lien de profil ou playlist Spotify / Deezer."
+          userMessage = "L'URL n'est pas reconnue. Colle un lien de profil ou de playlist Spotify ou Deezer, ou de playlist Apple Music ou YouTube."
         } else {
           userMessage = raw || "Impossible de préparer le jeu. Vérifie l'URL et réessaie."
         }

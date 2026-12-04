@@ -61,7 +61,7 @@ function ChronoSelector() {
               </span>
             </div>
             <p className="text-sm text-ink-2">
-              Profil ou playlist Spotify / Deezer.
+              Un profil ou une playlist Spotify ou Deezer, ou une playlist Apple Music ou YouTube.
               Les titres s'enchaînent, devine-les avant que le temps ne s'écoule !
             </p>
           </div>

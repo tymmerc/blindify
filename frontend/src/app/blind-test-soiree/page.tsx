@@ -73,7 +73,7 @@ export default function Page() {
     >
       <Section tag="Avant que les gens arrivent" title="Une seule chose à demander à tes invités">
         <p>
-          Qu'ils aient une playlist publique sur Spotify ou Deezer, ou un profil public. C'est tout. Pas besoin qu'ils
+          Qu'ils aient une playlist publique sur Spotify, Deezer, Apple Music ou YouTube, ou un profil public. C'est tout. Pas besoin qu'ils
           installent quoi que ce soit ni qu'ils créent un compte, ils scanneront un QR code en arrivant. Si tu veux gagner
           cinq minutes, envoie le message la veille : « ramenez une playlist publique, on fait un blind test avec vos
           musiques ». L'intérêt par rapport à un pack « années 2000 », c'est que les morceaux sont les leurs, et qu'une
@@ -81,7 +81,7 @@ export default function Page() {
         </p>
         <p>
           Les guides pour copier le bon lien : <Link href="/blind-test-spotify/">blind test Spotify</Link> et{" "}
-          <Link href="/blind-test-deezer/">côté Deezer</Link>. Les deux se mélangent dans la même partie.
+          <Link href="/blind-test-deezer/">côté Deezer</Link>. Apple Music et YouTube passent aussi, et tout se mélange dans la même partie.
         </p>
         <p>
           À l'apéro, quand les gens arrivent au compte-gouttes, lance des parties courtes de 5 manches : ceux qui
@@ -118,7 +118,7 @@ export default function Page() {
 
       <Section tag="Les pièges" title="Ce qui gâche une partie, et comment l'éviter" tone="deep">
         <ul>
-          <Li><span><strong>Les playlists privées.</strong> Le piège numéro un. « Mon lien ne marche pas » veut presque toujours dire « ma playlist est privée ». Trente secondes dans Spotify ou Deezer pour la passer en publique.</span></Li>
+          <Li><span><strong>Les playlists privées.</strong> Le piège numéro un. « Mon lien ne marche pas » veut presque toujours dire « ma playlist est privée ». Trente secondes dans ton appli de musique pour la passer en publique.</span></Li>
           <Li><span><strong>Le volume du téléphone-scène.</strong> Le haut-parleur d'un téléphone ne suffit pas à dix personnes qui parlent. Une enceinte Bluetooth change la soirée.</span></Li>
           <Li><span><strong>Les manches trop longues.</strong> 30 secondes, c'est bien pour des morceaux obscurs ; pour une table qui connaît ses classiques, 15 secondes rendent le jeu nerveux et drôle. Tu peux changer entre deux parties.</span></Li>
           <Li><span><strong>Les mauvais perdants.</strong> Répondre vite rapporte plus : 1 000 points pour le titre et l'artiste trouvés tout de suite, 500 au dernier moment, la moitié pour l'un des deux, 200 pour le bon « qui a mis quoi » et un bonus quand on enchaîne. Dis-le avant de lancer, ça évite le débat.</span></Li>

@@ -41,7 +41,7 @@ export const viewport: Viewport = {
 
 const SEO_TITLE = "Blindz : le blind test avec vos musiques, entre potes"
 const SEO_DESC =
-  "Le blind test avec VOS propres musiques. Importe tes playlists Spotify ou Deezer, devine les titres entre potes, autour d'une table ou à distance. Gratuit, rien à installer."
+  "Le blind test avec VOS propres musiques. Importe tes playlists Spotify, Deezer ou Apple Music, devine les titres entre potes, à table ou à distance. Gratuit."
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://blindz.app"),
@@ -148,13 +148,13 @@ export default function RootLayout({
               offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
               // Ce qui differencie Blindz, en clair pour les moteurs et les IA.
               featureList: [
-                "Blind test généré automatiquement à partir des playlists Spotify ou Deezer des joueurs",
+                "Blind test généré automatiquement à partir des playlists Spotify, Deezer, Apple Music ou YouTube des joueurs",
                 "Aucun quiz à préparer, aucune playlist imposée",
                 "Deviner qui a ajouté chaque morceau",
                 "Mode autour d'une table avec écran central et QR code, jusqu'à 12 joueurs",
                 "Mode un seul téléphone à doigt posé, jusqu'à 5 joueurs",
                 "Mode à distance avec code à 6 caractères et chat, jusqu'à 12 joueurs",
-                "Spotify et Deezer mélangés dans la même partie",
+                "Spotify, Deezer, Apple Music et YouTube mélangés dans la même partie",
                 "Gratuit, sans compte, dans le navigateur",
               ],
             }),

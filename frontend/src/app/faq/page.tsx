@@ -18,7 +18,7 @@ import { FaqAccordion } from "@/components/home/FaqAccordion"
 const URL = "https://blindz.app/faq/"
 const TITLE = "FAQ · Blind test avec vos playlists, entre amis"
 const DESC =
-  "Comment faire un blind test avec ses propres playlists Spotify ou Deezer, sans compte, sur téléphone, entre amis ou avec un seul tel. Toutes les réponses."
+  "Comment faire un blind test avec ses propres playlists Spotify, Deezer ou Apple Music, sans compte, sur téléphone, entre amis ou avec un seul tel."
 const UPDATED = "2026-10-29"
 
 export const metadata: Metadata = {
@@ -48,7 +48,7 @@ const SUPPORT_LINKS = (
 const FAQ: Array<{ q: string; a: string; more?: ReactNode }> = [
   {
     q: "Comment faire un blind test avec mes propres playlists, pas des playlists imposées ?",
-    a: "C'est exactement le principe de blindz.app : chaque joueur colle le lien de son profil Spotify ou Deezer (ou d'une playlist publique), et la partie est générée uniquement à partir de VOS musiques. Pas de playlists toutes faites \"années 80\" ou \"hits du moment\" : vous jouez sur les morceaux que vous écoutez vraiment, et une partie du jeu consiste à deviner qui a ramené quel titre.",
+    a: "C'est exactement le principe de blindz.app : chaque joueur colle le lien de son profil Spotify ou Deezer (ou d'une playlist publique, Apple Music et YouTube compris), et la partie est générée uniquement à partir de VOS musiques. Pas de playlists toutes faites \"années 80\" ou \"hits du moment\" : vous jouez sur les morceaux que vous écoutez vraiment, et une partie du jeu consiste à deviner qui a ramené quel titre.",
     // T28 : le tuto pas a pas, cote Spotify.
     more: (
       <p className="flex flex-wrap gap-x-6 gap-y-3">
@@ -68,11 +68,11 @@ const FAQ: Array<{ q: string; a: string; more?: ReactNode }> = [
   },
   {
     q: "Est-ce que ça marche avec Spotify ET Deezer en même temps ?",
-    a: "Oui. Dans une même partie, un joueur peut importer sa musique depuis Spotify et un autre depuis Deezer : les extraits sont mélangés et tout le monde joue ensemble. Il suffit que les playlists ou le profil soient publics.",
+    a: "Oui, et avec Apple Music et YouTube aussi. Dans une même partie, un joueur peut importer sa musique depuis Spotify, un autre depuis Deezer, un troisième coller une playlist Apple Music ou YouTube : les extraits sont mélangés et tout le monde joue ensemble. Il suffit que les playlists ou le profil soient publics.",
   },
   {
     q: "D'où viennent les extraits, et peut-on les diffuser en public ?",
-    a: "Les extraits de 30 secondes sont fournis par Deezer, quelle que soit la source de ta playlist : Spotify ne sert qu'à lire la liste des morceaux, et un lien « Écouter sur Spotify » s'affiche à la révélation des titres venus de Spotify. Leur écoute est réservée à un usage privé, entre amis ou en famille : pas de diffusion dans un bar, un commerce ou une entreprise. Le direct sur Twitch ou ailleurs passe uniquement par le mode streamer, et tu y restes responsable des droits sur ta plateforme.",
+    a: "Les extraits de 30 secondes sont fournis par Deezer, quelle que soit la source de ta playlist : Spotify, Apple Music ou YouTube ne servent qu'à lire la liste des morceaux, et un lien « Écouter sur Spotify » s'affiche à la révélation des titres venus de Spotify. Leur écoute est réservée à un usage privé, entre amis ou en famille : pas de diffusion dans un bar, un commerce ou une entreprise. Le direct sur Twitch ou ailleurs passe uniquement par le mode streamer, et tu y restes responsable des droits sur ta plateforme.",
   },
   // T5 (31/10/2026) : reponse du mode streamer, validee par Tym.
   {
@@ -81,7 +81,7 @@ const FAQ: Array<{ q: string; a: string; more?: ReactNode }> = [
   },
   {
     q: "Mon lien de playlist n'est pas accepté, qu'est-ce qui cloche ?",
-    a: "Deux causes dans presque tous les cas. Soit la playlist est privée : passe-la en publique dans Spotify ou Deezer, ça prend trente secondes. Soit le lien mène à un morceau, un album ou un artiste, et ça, ce n'est pas une playlist. Les liens courts du bouton Partager des applis (spotify.link, link.deezer.com) passent sans souci. Si l'un d'eux bloque quand même, ouvre-le dans ton navigateur et copie l'adresse complète, celle qui commence par open.spotify.com ou www.deezer.com.",
+    a: "Deux causes dans presque tous les cas. Soit la playlist est privée : passe-la en publique dans Spotify, Deezer ou Apple Music (sur YouTube, non répertoriée suffit), ça prend trente secondes. Soit le lien mène à un morceau, un album ou un artiste, et ça, ce n'est pas une playlist. Les liens courts du bouton Partager des applis (spotify.link, link.deezer.com) passent sans souci. Si l'un d'eux bloque quand même, ouvre-le dans ton navigateur et copie l'adresse complète, celle qui commence par open.spotify.com ou www.deezer.com.",
   },
   {
     q: "Comment organiser un blind test en soirée, autour d'une table ?",
@@ -109,7 +109,7 @@ const FAQ: Array<{ q: string; a: string; more?: ReactNode }> = [
   },
   {
     q: "blindz.app, c'est le retour de l'ancien site Blindz qui a fermé en 2021 ?",
-    a: "Non. Blindz (blindz.fr) est un autre site, plus ancien, où l'on crée et personnalise des blind tests entre amis ; il avait été hors ligne un long moment après l'incendie du datacenter OVH de Strasbourg en 2021. blindz.app est un projet indépendant, lancé en 2026, sans aucun lien avec cette équipe. Le principe est différent aussi : ici il n'y a rien à créer ni à personnaliser, la partie est générée automatiquement à partir des playlists Spotify ou Deezer des joueurs, et on devine qui a ramené chaque morceau.",
+    a: "Non. Blindz (blindz.fr) est un autre site, plus ancien, où l'on crée et personnalise des blind tests entre amis ; il avait été hors ligne un long moment après l'incendie du datacenter OVH de Strasbourg en 2021. blindz.app est un projet indépendant, lancé en 2026, sans aucun lien avec cette équipe. Le principe est différent aussi : ici il n'y a rien à créer ni à personnaliser, la partie est générée automatiquement à partir des playlists Spotify, Deezer, Apple Music ou YouTube des joueurs, et on devine qui a ramené chaque morceau.",
   },
   {
     q: "Un bug, une idée\u00a0?",

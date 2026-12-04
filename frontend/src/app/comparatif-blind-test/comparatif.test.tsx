@@ -50,7 +50,11 @@ describe("comparatif des blind tests", () => {
     expect(paragraphs.join(" ")).toMatch(/plus d'import Spotify/)
     expect(paragraphs.join(" ")).not.toMatch(/Apple Music/)
     const answers = (faqJsonLd(container)?.mainEntity ?? []).map((q: { acceptedAnswer?: { text?: string } }) => q.acceptedAnswer?.text ?? "")
-    for (const a of answers) expect(a).not.toMatch(/Apple Music/)
+    // blindz.app lit Apple Music (T53) : seules les phrases sur Blinest ne doivent pas en parler.
+    const blinestSentences = answers.flatMap((a: string) => a.split(/(?<=[.!?])\s+/)).filter((s: string) => /Blinest/.test(s))
+    expect(blinestSentences.length).toBeGreaterThan(0)
+    for (const s of blinestSentences) expect(s).not.toMatch(/Apple Music/)
+    expect(answers.join(" ")).toMatch(/Apple Music/)
     const code = container.querySelector("a[href*='github.com/mchev/blinest'][href$='ImportPlaylist.vue']")
     expect(code).not.toBeNull()
   })

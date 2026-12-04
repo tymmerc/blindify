@@ -6,7 +6,7 @@ import { SITE_NAME } from "@/lib/site"
 // /jouer/ reprenait le titre et la description de l'accueil, sans canonical (T44).
 const TITLE = "Lancer une partie de blind test"
 const DESC =
-  "Choisis un pseudo, colle le lien d'une playlist Spotify ou Deezer, puis crée une partie ou rejoins tes potes avec un code. Gratuit, sans compte ni appli."
+  "Choisis un pseudo, colle le lien d'une playlist Spotify, Deezer, Apple Music ou YouTube, puis crée une partie ou rejoins tes potes avec un code. Gratuit."
 
 export const metadata: Metadata = {
   title: TITLE,
