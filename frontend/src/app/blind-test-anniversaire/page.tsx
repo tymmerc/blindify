@@ -61,7 +61,7 @@ const FAQ = [
   },
   {
     q: "On peut utiliser une playlist que quelqu'un d'autre a faite ?",
-    a: "Oui, si elle est publique sur Spotify ou Deezer. Mais pour le jeu, un morceau appartient à la première personne qui l'a importé sur blindz.app. Sur une playlist très écoutée, une partie des titres a peut-être déjà été ramenée par un autre joueur du site, et ceux-là ne compteront pas dans ta musique. Une playlist faite à la main pour l'occasion évite la surprise.",
+    a: "Oui, si elle est publique sur Spotify, Deezer, Apple Music ou YouTube. Mais pour le jeu, un morceau appartient à la première personne qui l'a importé sur blindz.app. Sur une playlist très écoutée, une partie des titres a peut-être déjà été ramenée par un autre joueur du site, et ceux-là ne compteront pas dans ta musique. Une playlist faite à la main pour l'occasion évite la surprise.",
   },
   {
     q: "Combien de temps dure une partie ?",

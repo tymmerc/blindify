@@ -26,7 +26,7 @@ import { SITE_NAME } from "@/lib/site"
 // Le titre commence par le nom du site (T23) : c'est ce qu'on tape pour nous retrouver.
 const TITLE = `${SITE_NAME} : le blind test avec vos playlists Spotify et Deezer`
 const DESC =
-  "Blindz génère un blind test avec les playlists Spotify ou Deezer des joueurs, sans pack imposé ni quiz à préparer. À table, sur un seul tel ou à distance, gratuit et sans compte."
+  "Blindz génère un blind test avec les playlists Spotify, Deezer ou Apple Music des joueurs. À table, sur un seul tel ou à distance, gratuit et sans compte."
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
@@ -96,7 +96,8 @@ const MODES = [
 // sur /faq/, qui reste la seule page a porter le JSON-LD FAQPage.
 // Verifie contre le code : cookie invite d'un an (authController), hotes acceptes
 // par parseProfileUrl (open.spotify.com et deezer.com, plus les liens courts
-// spotify.link / link.deezer.com que le serveur ouvre lui-meme), buzzer a 5 doigts.
+// spotify.link / link.deezer.com que le serveur ouvre lui-meme, et les playlists
+// Apple Music et YouTube), buzzer a 5 doigts.
 const FAQ_TEASER = [
   {
     q: "Il faut créer un compte ?",
@@ -107,8 +108,8 @@ const FAQ_TEASER = [
     a: "Oui, tout est gratuit. Pas de version payante, pas de pub, rien à installer : ça se joue dans le navigateur.",
   },
   {
-    q: "Spotify et Deezer dans la même partie ?",
-    a: "Oui, chacun ramène ce qu'il veut et les extraits se mélangent. La seule condition, c'est que le profil ou la playlist soit public.",
+    q: "Spotify, Deezer et Apple Music dans la même partie ?",
+    a: "Oui, et YouTube aussi : chacun ramène ce qu'il veut et les extraits se mélangent. La seule condition, c'est que le profil ou la playlist soit public.",
   },
   {
     q: "Mon lien ne passe pas, pourquoi ?",
@@ -160,7 +161,7 @@ export default function HomePage() {
             />
           </h1>
           <p className="mt-7 max-w-[34rem] text-[1.1rem] leading-relaxed sm:text-[1.2rem]">
-            Chacun colle le lien de son Spotify ou de son Deezer, et la partie se joue sur la musique de
+            Chacun colle un lien Spotify, Deezer, Apple Music ou YouTube, et la partie se joue sur la musique de
             tout le monde. Rien à préparer, pas de playlist imposée, et en bonus il faut deviner qui a
             mis quoi.
           </p>
@@ -276,7 +277,7 @@ export default function HomePage() {
               {
                 n: "2",
                 t: "Un lien",
-                b: "Celui de ton profil Spotify ou Deezer, ou d'une playlist publique. Les deux peuvent se mélanger dans la même partie, il faut juste que ce soit public.",
+                b: "Celui de ton profil Spotify ou Deezer, ou d'une playlist publique, Apple Music et YouTube compris. Tout se mélange dans la même partie, il faut juste que ce soit public.",
               },
               {
                 n: "3",

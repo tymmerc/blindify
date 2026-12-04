@@ -64,3 +64,20 @@ describe("FAQ : un bug, une idee", () => {
     expect(entry?.acceptedAnswer?.text).toMatch(/contact@blindz\.app/)
   })
 })
+
+// T56 : le site lit aussi Apple Music et YouTube (T53), la FAQ le dit, JSON-LD compris.
+describe("FAQ : les sources de musique", () => {
+  const QUESTION = "Est-ce que ça marche avec Spotify ET Deezer en même temps ?"
+
+  it("cite Apple Music et YouTube dans la reponse sur le melange, visible et dans le JSON-LD", () => {
+    const { container } = render(<FaqPage />)
+    const answer = screen.getByText(QUESTION).closest("details")?.textContent ?? ""
+    expect(answer).toMatch(/Apple Music/)
+    expect(answer).toMatch(/YouTube/)
+    const faq = [...container.querySelectorAll("script[type='application/ld+json']")]
+      .map(s => JSON.parse(s.textContent || "{}"))
+      .find(o => o?.["@type"] === "FAQPage")
+    const entry = (faq?.mainEntity ?? []).find((q: { name?: string }) => q.name === QUESTION)
+    expect(entry?.acceptedAnswer?.text).toMatch(/Apple Music/)
+  })
+})
