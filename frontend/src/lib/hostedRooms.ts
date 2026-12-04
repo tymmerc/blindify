@@ -6,6 +6,8 @@
 // Rien de personnel ici : le mode et les reglages. La musique, elle, reste
 // dans la bibliotheque du joueur cote serveur.
 
+import type { GuessMode } from "./types"
+
 export type HostedRoomMode = "friends" | "event" | "streamer"
 
 export type HostedRoom = {
@@ -14,6 +16,8 @@ export type HostedRoom = {
   hostPlays: boolean
   questionCount: number
   roundSeconds: number
+  /** Ce qu'on devine (T55) ; absent (note avant T55) : titre et artiste. */
+  guessMode?: GuessMode
   savedAt: number
 }
 
@@ -34,6 +38,7 @@ function isHostedRoom(value: unknown): value is HostedRoom {
     typeof v.hostPlays === "boolean" &&
     Number.isInteger(v.questionCount) &&
     Number.isInteger(v.roundSeconds) &&
+    (v.guessMode === undefined || v.guessMode === "both" || v.guessMode === "title" || v.guessMode === "artist") &&
     typeof v.savedAt === "number"
   )
 }
@@ -63,8 +68,8 @@ export function rememberHostedRoom(entry: Omit<HostedRoom, "savedAt" | "code"> &
   writeAll([{ ...entry, code, savedAt: now }, ...others])
 }
 
-/** Change un reglage d'une salle deja notee (manches, temps de reponse). */
-export function updateHostedRoom(code: string, patch: Partial<Pick<HostedRoom, "questionCount" | "roundSeconds">>): void {
+/** Change un reglage d'une salle deja notee (manches, temps de reponse, ce qu'on devine). */
+export function updateHostedRoom(code: string, patch: Partial<Pick<HostedRoom, "questionCount" | "roundSeconds" | "guessMode">>): void {
   const c = normalizeCode(code)
   const all = readAll()
   const found = all.find(r => r.code === c)

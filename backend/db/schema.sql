@@ -598,6 +598,7 @@ CREATE TABLE public.multiplayer_rooms (
     host_plays boolean DEFAULT false,
     round_duration_ms integer,
     discord_instance_id text,
+    guess_mode text,
     CONSTRAINT multiplayer_rooms_discord_instance_len CHECK ((char_length(discord_instance_id) <= 128))
 );
 

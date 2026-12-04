@@ -463,6 +463,19 @@ describe("ModeLobbyView : revenir sur une salle effacee", () => {
     expect(saved.map(r => r.code)).toEqual(["NEW123"])
   })
 
+  it("la salle rouverte garde aussi ce qu'on devine (T55)", async () => {
+    rememberHostedRoom({ code: "ABC123", mode: "event", hostPlays: true, questionCount: 15, roundSeconds: 30, guessMode: "artist" })
+    const NEW = { ...ROOM, room_code: "NEW123", host_user_id: 7, host_plays: true, question_count: 15 }
+    mocks.api.createRoom.mockResolvedValue({ room: NEW })
+    mocks.api.updateRoomConfig.mockResolvedValue({})
+    mocks.api.roomDetails.mockResolvedValue({ room: NEW, participants: [{ user_id: 7, username: "Lea" }], selfPreference: null })
+    renderLobby()
+
+    fireEvent.click(await screen.findByText("Rouvrir une salle pareille"))
+    expect(await screen.findByText(/Tu es dans la partie NEW123 \(hôte\)/)).toBeInTheDocument()
+    expect(mocks.api.updateRoomConfig).toHaveBeenCalledWith("NEW123", { roundSeconds: 30, guessMode: "artist" })
+  })
+
   it("une salle notee pour un autre mode ne se rouvre pas ici", async () => {
     rememberHostedRoom({ code: "ABC123", mode: "friends", hostPlays: false, questionCount: 10, roundSeconds: 20 })
     renderLobby()

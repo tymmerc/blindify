@@ -50,6 +50,30 @@ function renderView(overrides: Partial<Props> = {}) {
 
 afterEach(() => cleanup())
 
+describe("TheaterGameView, « On devine » (T55)", () => {
+  const withMode = (guessMode: string) => ({ ...state, config: { autoAdvance: false, roundDurationMs: 20_000, guessMode } }) as unknown as MultiplayerGameState
+
+  it("titre et artiste : les deux champs, comme avant", () => {
+    renderView({ state: withMode("both") })
+    expect(screen.getByPlaceholderText("Titre du morceau")).toBeInTheDocument()
+    expect(screen.getByPlaceholderText("Tape ici...")).toBeInTheDocument()
+  })
+
+  it("le titre seul : un seul champ", () => {
+    renderView({ state: withMode("title") })
+    expect(screen.getByPlaceholderText("Le morceau qui tourne…")).toBeInTheDocument()
+    expect(screen.queryByText("Artiste")).toBeNull()
+    expect(screen.getAllByRole("textbox")).toHaveLength(1)
+  })
+
+  it("l'artiste seul : un seul champ", () => {
+    renderView({ state: withMode("artist") })
+    expect(screen.getByPlaceholderText("Qui chante ?")).toBeInTheDocument()
+    expect(screen.queryByText("Titre")).toBeNull()
+    expect(screen.getAllByRole("textbox")).toHaveLength(1)
+  })
+})
+
 describe("TheaterGameView, en-tete et carte de reponse", () => {
   it("garde les noms Pause et Quitter sur les boutons devenus icones", () => {
     const { props } = renderView()

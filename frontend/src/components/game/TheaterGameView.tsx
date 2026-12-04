@@ -13,6 +13,7 @@ import { StopGameButton } from "./StopGameButton"
 import { ANSWER_INPUT_PROPS } from "@/lib/answerInput"
 import { formatPoints, VERDICT_LABEL } from "@/lib/roundPacing"
 import { ABSENT_LABEL } from "@/lib/absence"
+import { asksArtist, asksTitle, toGuessMode } from "@/lib/guessMode"
 
 type ChatMessage = {
   userId: number
@@ -119,6 +120,9 @@ export function TheaterGameView(props: Props) {
 
   const currentRound = state?.currentRound ?? 0
   const totalRounds = state?.totalRounds ?? 10
+  // « On devine » (T55) : un seul champ quand l'hote ne demande que le titre ou l'artiste.
+  const guessMode = toGuessMode(state?.config?.guessMode)
+  const single = guessMode !== "both"
   const isFinished = state?.phase === "FINISHED"
   const shortNotice = shortGameNotice(state)
 
@@ -347,9 +351,10 @@ export function TheaterGameView(props: Props) {
         {/* ====================== BOTTOM DOCK ====================== */}
         {!isRevealed && !isFinished ? (
           <form
-            className="theater-dock"
+            className={`theater-dock ${single ? "single" : ""}`}
             onSubmit={e => { e.preventDefault(); onSubmit() }}
           >
+            {asksTitle(guessMode) ? (
             <div className="theater-field">
               <label className="theater-flabel">
                 Titre
@@ -360,11 +365,13 @@ export function TheaterGameView(props: Props) {
                 onChange={e => setGuessTitle(e.target.value)}
                 disabled={localHasAnswered || disabled}
                 className={`theater-input ${guessTitle.trim() ? "filled" : ""}`}
-                placeholder="Titre du morceau"
+                placeholder={single ? "Le morceau qui tourne…" : "Titre du morceau"}
                 {...ANSWER_INPUT_PROPS}
               />
             </div>
+            ) : null}
 
+            {asksArtist(guessMode) ? (
             <div className="theater-field">
               <label className="theater-flabel">
                 Artiste
@@ -375,10 +382,11 @@ export function TheaterGameView(props: Props) {
                 onChange={e => setGuessArtist(e.target.value)}
                 disabled={localHasAnswered || disabled}
                 className={`theater-input ${guessArtist.trim() ? "filled" : ""}`}
-                placeholder="Tape ici..."
+                placeholder={single ? "Qui chante ?" : "Tape ici..."}
                 {...ANSWER_INPUT_PROPS}
               />
             </div>
+            ) : null}
 
             {showOwnerQuestion({
               ownerQuestion: state?.currentTrack?.ownerQuestion,
@@ -837,6 +845,8 @@ const theaterStyles = `
     box-shadow:4px 4px 0 rgb(var(--c-shadow) / .18);
     position:relative;
   }
+  /* Un seul champ (T55) : la place de l'autre revient au champ et au « qui a ajoute ? ». */
+  .theater-dock.single{grid-template-columns:1.6fr 1.7fr auto}
   .theater-dock-tag-left{
     position:absolute; top:-9px; left:18px;
     font-family:var(--font-sans, 'Karla'), sans-serif; font-weight:700;

@@ -41,6 +41,8 @@ export type DiscordRoomRow = {
   auto_advance: boolean;
   session_id: number | null;
   round_duration_ms: number | null;
+  /** Ce qu'on devine (T55) ; null = titre et artiste. */
+  guess_mode: string | null;
   discord_instance_id: string;
 };
 
@@ -49,7 +51,7 @@ const MAX_PLAYERS = 12;
 const QUESTION_COUNT = 10;
 
 const ROOM_COLUMNS =
-  "id, room_code, host_user_id, name, status, max_players, question_count, difficulty, mode, host_plays, auto_advance, session_id, round_duration_ms, discord_instance_id";
+  "id, room_code, host_user_id, name, status, max_players, question_count, difficulty, mode, host_plays, auto_advance, session_id, round_duration_ms, guess_mode, discord_instance_id";
 
 export async function resolveDiscordRoom(
   instanceId: string,

@@ -75,6 +75,8 @@ export type MultiplayerRoom = {
   auto_advance?: boolean
   host_plays?: boolean
   round_duration_ms?: number | null
+  /** Ce qu'on devine (T55) ; null ou absent : titre et artiste. */
+  guess_mode?: GuessMode | null
 }
 
 export type MultiplayerParticipant = {
@@ -203,10 +205,7 @@ export type MultiplayerGameState = {
     startAt: number | null
     revealAt: number | null
   }
-  config: {
-    autoAdvance: boolean
-    roundDurationMs: number
-  }
+  config: GameConfig
 }
 
 // =============================================================================
@@ -218,6 +217,12 @@ export type MultiplayerGameState = {
 export type GameMode = "friends" | "event" | "streamer"
 export type GamePhase = "LOBBY" | "GUESSING" | "REVEAL" | "FINISHED"
 export type Verdict = "correct" | "close" | "wrong"
+
+/**
+ * Ce qu'on devine dans une partie entre amis ou autour d'une table (T55) :
+ * le titre et l'artiste (defaut), le titre seul ou l'artiste seul.
+ */
+export type GuessMode = "both" | "title" | "artist"
 
 export interface RoundTrack {
   round: number
@@ -271,6 +276,8 @@ export interface GameTiming {
 export interface GameConfig {
   autoAdvance: boolean
   roundDurationMs: number
+  /** Absent (partie d'avant T55, copie de secours ancienne) : "both". */
+  guessMode?: GuessMode
 }
 
 /**

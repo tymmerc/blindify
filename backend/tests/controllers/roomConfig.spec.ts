@@ -1,0 +1,108 @@
+// Reglages de la partie (POST /api/rooms/:code/config), base remplacee par un
+// faux. « On devine » (T55) : l'hote seul, salle en attente, et seulement
+// l'une des trois valeurs.
+
+jest.mock("../../src/config/db", () => ({
+  pool: { query: jest.fn() },
+}));
+jest.mock("../../src/utils/session", () => ({
+  getSessionContext: jest.fn(),
+}));
+jest.mock("../../src/utils/logger", () => ({
+  logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
+}));
+jest.mock("../../src/socket", () => ({
+  io: { to: jest.fn(() => ({ emit: jest.fn() })) },
+}));
+
+import type { Request, Response } from "express";
+import { roomsController } from "../../src/controllers/roomsController";
+import { pool } from "../../src/config/db";
+import { getSessionContext } from "../../src/utils/session";
+
+const mockQuery = pool.query as jest.Mock;
+const mockGetSessionContext = getSessionContext as jest.Mock;
+
+const HOST = 7;
+
+function mockReq(body: Record<string, unknown>): Request {
+  return { params: { code: "abc123" }, body, headers: {}, session: {} } as unknown as Request;
+}
+
+type MockRes = Response & { status: jest.Mock; json: jest.Mock };
+
+function mockRes(): MockRes {
+  const res = { status: jest.fn(), json: jest.fn() };
+  res.status.mockReturnValue(res);
+  res.json.mockReturnValue(res);
+  return res as unknown as MockRes;
+}
+
+function roomIs(status: string, hostUserId = HOST) {
+  mockQuery
+    .mockResolvedValueOnce({ rows: [{ id: 41, host_user_id: hostUserId, status }] })
+    .mockResolvedValue({ rows: [] });
+}
+
+const updates = () => mockQuery.mock.calls.filter(([sql]) => /^UPDATE multiplayer_rooms/.test(sql));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockQuery.mockReset();
+  mockGetSessionContext.mockResolvedValue({ user: { id: HOST, provider: "guest", username: "Lea" } });
+});
+
+describe("roomsController.updateConfig : « On devine »", () => {
+  it("l'hote regle l'artiste seul, en requete parametree", async () => {
+    roomIs("waiting");
+    const res = mockRes();
+    await roomsController.updateConfig(mockReq({ guessMode: "artist" }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0].data).toEqual({ questionCount: null, roundSeconds: null, guessMode: "artist" });
+    expect(updates()).toEqual([["UPDATE multiplayer_rooms SET guess_mode=$1 WHERE id=$2", ["artist", 41]]]);
+  });
+
+  it("« titre et artiste » remet la valeur par defaut (NULL)", async () => {
+    roomIs("waiting");
+    const res = mockRes();
+    await roomsController.updateConfig(mockReq({ guessMode: "both", questionCount: 5 }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(updates()).toContainEqual(["UPDATE multiplayer_rooms SET guess_mode=$1 WHERE id=$2", [null, 41]]);
+  });
+
+  it("refuse une valeur hors liste, sans rien ecrire", async () => {
+    for (const guessMode of ["titre", "TITLE", "", null, 3, ["title"], "both; DROP TABLE users"]) {
+      mockQuery.mockReset();
+      roomIs("waiting");
+      const res = mockRes();
+      await roomsController.updateConfig(mockReq({ guessMode, questionCount: 10 }), res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json.mock.calls[0][0].error.code).toBe("invalid_config");
+      expect(updates()).toEqual([]);
+    }
+  });
+
+  it("refuse un joueur qui n'est pas l'hote", async () => {
+    roomIs("waiting", 99);
+    const res = mockRes();
+    await roomsController.updateConfig(mockReq({ guessMode: "title" }), res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(updates()).toEqual([]);
+  });
+
+  it("refuse une partie deja lancee", async () => {
+    roomIs("in_progress");
+    const res = mockRes();
+    await roomsController.updateConfig(mockReq({ guessMode: "title" }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(updates()).toEqual([]);
+  });
+
+  it("sans guessMode, les autres reglages marchent comme avant", async () => {
+    roomIs("waiting");
+    const res = mockRes();
+    await roomsController.updateConfig(mockReq({ roundSeconds: 20 }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(updates()).toEqual([["UPDATE multiplayer_rooms SET round_duration_ms=$1 WHERE id=$2", [20_000, 41]]]);
+  });
+});

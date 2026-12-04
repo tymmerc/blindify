@@ -3,6 +3,7 @@ import type { FeedbackPayload } from "./feedback"
 import type { YoutubeImportReport } from "./youtubeImport"
 import type {
   GameHistoryEntry,
+  GuessMode,
   MultiplayerParticipant,
   MultiplayerRoom,
   RoomInvitation,
@@ -343,9 +344,9 @@ export const clientApi = {
   },
   async updateRoomConfig(
     code: string,
-    payload: { questionCount?: number; roundSeconds?: number }
-  ): Promise<{ questionCount: number | null; roundSeconds: number | null }> {
-    return request<{ questionCount: number | null; roundSeconds: number | null }>(`/api/rooms/${code}/config`, {
+    payload: { questionCount?: number; roundSeconds?: number; guessMode?: GuessMode }
+  ): Promise<{ questionCount: number | null; roundSeconds: number | null; guessMode?: GuessMode | null }> {
+    return request<{ questionCount: number | null; roundSeconds: number | null; guessMode?: GuessMode | null }>(`/api/rooms/${code}/config`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

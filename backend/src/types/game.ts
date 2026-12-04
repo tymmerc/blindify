@@ -13,6 +13,12 @@ export type GameModeType = "friends" | "event" | "streamer"
 export type GamePhaseType = "LOBBY" | "GUESSING" | "REVEAL" | "FINISHED"
 export type Verdict = "correct" | "close" | "wrong"
 
+/**
+ * Ce qu'on devine dans une partie entre amis ou autour d'une table (T55) :
+ * le titre et l'artiste (defaut), le titre seul ou l'artiste seul.
+ */
+export type GuessMode = "both" | "title" | "artist"
+
 export interface RoundTrack {
   round: number
   trackId: string
@@ -81,6 +87,8 @@ export interface GameTiming {
 export interface GameConfig {
   autoAdvance: boolean
   roundDurationMs: number
+  /** Absent (partie d'avant T55, copie de secours ancienne) : "both". */
+  guessMode?: GuessMode
 }
 
 /**
