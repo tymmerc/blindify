@@ -51,6 +51,7 @@ import {
 } from "../../src/services/realtimeGame";
 import { advanceRevealStep, rescheduleAfterResume, stopGameTimers } from "../../src/services/realtimeOrchestrator";
 import { ROUND_PACING } from "../../src/services/roundPacing";
+import type { GuessMode } from "../../src/types/game";
 
 const TEST_REDIS_URL = process.env.TEST_REDIS_URL;
 const describeWithRedis = TEST_REDIS_URL ? describe : describe.skip;
@@ -80,14 +81,14 @@ let seq = 0;
  * `round`, puis serialisee comme le ferait la copie de secours, et retiree de
  * la memoire (le serveur « meurt »). Le joueur 1 a repondu juste, pas les autres.
  */
-function savedGame(opts: { phase: "GUESSING" | "REVEAL"; round?: number; rounds?: number; paused?: boolean; savedAt: number; sessionId: number }) {
+function savedGame(opts: { phase: "GUESSING" | "REVEAL"; round?: number; rounds?: number; paused?: boolean; savedAt: number; sessionId: number; guessMode?: GuessMode }) {
   const roomCode = `RS${process.pid % 1000}${++seq}`;
   bootstrapGameState({
     roomCode,
     hostUserId: 1,
     tracks: tracks(opts.rounds ?? 3),
     participants: [1, 2, 3].map(id => ({ userId: id, username: `P${id}` })),
-    config: { roundDurationMs: ROUND_MS },
+    config: { roundDurationMs: ROUND_MS, guessMode: opts.guessMode },
     sessionId: opts.sessionId,
     roomId: 500 + seq,
   });
@@ -239,6 +240,28 @@ describe("reprise : temps rendu, absences, base", () => {
     // A 2 manches ratees, une 3e l'aurait marque absent.
     expect(state.players[2].absent).not.toBe(true);
     expect(state.players[3].absent).not.toBe(true);
+    clearGame(saved.roomCode);
+  });
+
+  it("« On devine » (T55) : une partie reprise garde son mode et le juge comme avant", () => {
+    const savedAt = Date.now();
+    const saved = savedGame({ phase: "GUESSING", savedAt, sessionId: 4, guessMode: "artist" });
+    restoreGame(deserializeGame(saved.json)!, savedAt + 1_000);
+    expect(getGameState(saved.roomCode)!.config.guessMode).toBe("artist");
+    // Le joueur 1 avait tape titre et artiste justes : en artiste seul, le plein et pas de « Presque ».
+    const p1 = revealRound(saved.roomCode)!.players[1];
+    expect(p1.lastVerdict).toBe("correct");
+    expect(p1.lastGuessTitle).toBeNull();
+    clearGame(saved.roomCode);
+  });
+
+  it("« On devine » (T55) : une copie d'avant, sans le champ, reprend en titre et artiste", () => {
+    const savedAt = Date.now();
+    const saved = savedGame({ phase: "GUESSING", savedAt, sessionId: 5, guessMode: "title" });
+    const doc = JSON.parse(saved.json);
+    delete doc.game.state.config.guessMode;
+    restoreGame(deserializeGame(JSON.stringify(doc))!, savedAt + 1_000);
+    expect(getGameState(saved.roomCode)!.config.guessMode).toBe("both");
     clearGame(saved.roomCode);
   });
 

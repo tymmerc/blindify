@@ -155,11 +155,11 @@ function FriendsLobby(props: LobbyRendererProps) {
         {/* 2. LA PARTIE : la regie de l'hote, ou ce qu'il a choisi pour l'invite */}
         <Panel fill label="La partie" dot={ACCENT} testId="lobby-partie" className="min-w-0">
           {isHost ? (
-            <RoundSettings room={room} accent={ACCENT} accentText="#f4ecdb" />
+            <RoundSettings room={room} accent={ACCENT} accentText="#f4ecdb" withGuess />
           ) : (
             <>
               <p className="-mt-2 mb-3 text-sm text-ink-2">Choisi par {hostName ?? "l'hôte"}.</p>
-              <RoundSettings room={room} accent={ACCENT} accentText="#f4ecdb" readOnly />
+              <RoundSettings room={room} accent={ACCENT} accentText="#f4ecdb" readOnly withGuess />
             </>
           )}
           <LaunchDock>

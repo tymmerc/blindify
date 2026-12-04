@@ -3,7 +3,8 @@
 import { motion, useReducedMotion } from "framer-motion"
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar"
 import { answerRows, formatPoints, playerTone, pointsParts, streakLabel, trackOwner, VERDICT_LABEL, type AnswerRow } from "@/lib/roundPacing"
-import type { MultiplayerGameState, MultiplayerPlayerState } from "@/lib/types"
+import { answersCaption } from "@/lib/guessMode"
+import type { GuessMode, MultiplayerGameState, MultiplayerPlayerState } from "@/lib/types"
 import { DeezerCredit, SpotifyTrackLink } from "../SourceCredits"
 
 export interface RoundAnswerScreenProps {
@@ -14,6 +15,8 @@ export interface RoundAnswerScreenProps {
   meId: number | null
   /** Ecran central d'une partie autour d'une table : deux colonnes, plus grand. */
   large?: boolean
+  /** Ce qu'on devinait (T55) : en titre seul ou artiste seul, on ne montre que ce champ. */
+  guessMode?: GuessMode
 }
 
 const VERDICT_PILL: Record<AnswerRow["verdict"], string> = {
@@ -68,7 +71,7 @@ function MyPoints({ row }: { row: AnswerRow }) {
   )
 }
 
-function Row({ row, me, index, reduce }: { row: AnswerRow; me: boolean; index: number; reduce: boolean }) {
+function Row({ row, me, index, reduce, guessMode }: { row: AnswerRow; me: boolean; index: number; reduce: boolean; guessMode: GuessMode }) {
   const tag = row.isOwner ? (me ? "toi · ton morceau" : "son morceau") : me ? "toi" : null
   return (
     <motion.li
@@ -99,6 +102,10 @@ function Row({ row, me, index, reduce }: { row: AnswerRow; me: boolean; index: n
         <p className="m-0 mt-0.5 break-words font-display text-base italic leading-snug text-ink sm:text-lg">
           {row.empty ? (
             <span className="font-sans text-sm text-ink-2">{row.answered ? "a passé" : "pas de réponse"}</span>
+          ) : guessMode === "title" ? (
+            <>«&nbsp;<GuessPart text={row.title} ok={row.titleOk} />&nbsp;»</>
+          ) : guessMode === "artist" ? (
+            <>«&nbsp;<GuessPart text={row.artist} ok={row.artistOk} />&nbsp;»</>
           ) : (
             <>
               «&nbsp;<GuessPart text={row.title} ok={row.titleOk} />
@@ -123,7 +130,7 @@ function Row({ row, me, index, reduce }: { row: AnswerRow; me: boolean; index: n
  * morceau, puis ce que chacun a tape, telles quelles, fausses comprises.
  * C'est le moment drole de la soiree.
  */
-export function RoundAnswerScreen({ track, players, meId, large = false }: RoundAnswerScreenProps) {
+export function RoundAnswerScreen({ track, players, meId, large = false, guessMode = "both" }: RoundAnswerScreenProps) {
   const reduce = useReducedMotion() === true
   const owner = trackOwner(track, players)
   const rows = answerRows(track, players)
@@ -183,11 +190,11 @@ export function RoundAnswerScreen({ track, players, meId, large = false }: Round
       {mine ? <div className="mb-4"><MyPoints row={mine} /></div> : null}
       <div className="mb-1 flex items-baseline justify-between gap-3">
         <h3 className="m-0 font-display text-lg font-semibold text-ink sm:text-xl">Qui a répondu quoi</h3>
-        <span className="text-xs text-ink-2">titre · artiste</span>
+        <span className="text-xs text-ink-2">{answersCaption(guessMode)}</span>
       </div>
       <ol className="m-0 list-none p-0">
         {rows.map((row, i) => (
-          <Row key={row.userId} row={row} me={row.userId === meId} index={i} reduce={reduce} />
+          <Row key={row.userId} row={row} me={row.userId === meId} index={i} reduce={reduce} guessMode={guessMode} />
         ))}
       </ol>
       {/* Attribution Deezer obligatoire, mais en pied : la reponse passe avant. */}

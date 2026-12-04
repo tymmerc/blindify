@@ -1,5 +1,6 @@
 import { clientApi } from "./apiClient"
 import type {
+  GuessMode,
   MultiplayerParticipant,
   MultiplayerRoom,
   MultiplayerGameState,
@@ -150,7 +151,7 @@ export const api = {
   async streamerOverlay(code: string) {
     return clientApi.streamerOverlay(code)
   },
-  async updateRoomConfig(code: string, payload: { questionCount?: number; roundSeconds?: number }) {
+  async updateRoomConfig(code: string, payload: { questionCount?: number; roundSeconds?: number; guessMode?: GuessMode }) {
     return clientApi.updateRoomConfig(code, payload)
   },
   async startMultiplayerGame(

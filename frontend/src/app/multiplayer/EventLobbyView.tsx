@@ -287,7 +287,7 @@ function EventHostLobby(props: LobbyRendererProps) {
       <div className="grid gap-5 lg:grid-cols-2 lg:items-stretch lg:gap-6">
         {/* 2. LA PARTIE : la regie */}
         <Panel fill label="La partie" dot={ACCENT} testId="lobby-partie" className="min-w-0">
-          <RoundSettings room={props.room} accent={ACCENT} accentText="#2e2014" />
+          <RoundSettings room={props.room} accent={ACCENT} accentText="#2e2014" withGuess />
           <div className="mt-4">
             <SoundTip hostPlays={!presenter} />
           </div>

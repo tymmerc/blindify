@@ -87,6 +87,39 @@ describe("roundPoints", () => {
     expect(r.streak).toBe(2);
   });
 
+  it("titre seul ou artiste seul (T55) : l'element demande juste vaut le plein", () => {
+    expect(roundPoints({ ...base, guess: "title", titleOk: true }).gained).toBe(1000);
+    expect(roundPoints({ ...base, guess: "title", titleOk: true, reactionMs: 30_000 }).gained).toBe(500);
+    expect(roundPoints({ ...base, guess: "artist", artistOk: true, reactionMs: 15_000 }).gained).toBe(750);
+    // Les deux justes en mode un seul : toujours le plein, pas plus.
+    expect(roundPoints({ ...base, guess: "artist", titleOk: true, artistOk: true }).gained).toBe(1000);
+  });
+
+  it("titre seul ou artiste seul : l'element non demande ne rapporte rien", () => {
+    const title = roundPoints({ ...base, guess: "title", artistOk: true, previousStreak: 3 });
+    expect(title.gained).toBe(0);
+    expect(title.streak).toBe(0);
+    const artist = roundPoints({ ...base, guess: "artist", titleOk: true, previousStreak: 2 });
+    expect(artist.gained).toBe(0);
+    expect(artist.streak).toBe(0);
+  });
+
+  it("titre seul ou artiste seul : la serie monte avec l'element demande", () => {
+    let streak = 0;
+    const gained: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const r = roundPoints({ ...base, guess: "artist", artistOk: true, reactionMs: 30_000, previousStreak: streak });
+      streak = r.streak;
+      gained.push(r.gained);
+    }
+    expect(streak).toBe(3);
+    expect(gained).toEqual([500, 600, 700]);
+  });
+
+  it("titre et artiste par defaut : rien ne change sans `guess`", () => {
+    expect(roundPoints({ ...base, guess: "both", titleOk: true }).gained).toBe(roundPoints({ ...base, titleOk: true }).gained);
+  });
+
   it("jamais de points negatifs", () => {
     for (const reactionMs of [-50_000, 0, 10_000, 90_000, null]) {
       for (const titleOk of [true, false]) {

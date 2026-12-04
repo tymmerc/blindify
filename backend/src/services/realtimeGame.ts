@@ -11,6 +11,7 @@ import {
 } from "./lateJoiners";
 import { answerStep, stepAfter, type RoundPacing } from "./roundPacing";
 import { roundPoints, type RoundPoints } from "./roundScoring";
+import { answerForMode, guessModeOrDefault, judgeForMode, type GuessMode } from "./guessMode";
 import { createBackupWriter, serializeGame, type RestoredGame } from "./gameBackup";
 import { onRedisReady } from "../config/redis";
 
@@ -136,7 +137,8 @@ export type GameState = {
    * classement, chacun jusqu'a `endsAt`. null hors REVEAL.
    */
   pacing?: RoundPacing | null;
-  config: { autoAdvance: boolean; roundDurationMs: number };
+  /** guessMode : ce qu'on devine (T55), "both" par defaut. */
+  config: { autoAdvance: boolean; roundDurationMs: number; guessMode: GuessMode };
 };
 
 type GameContext = {
@@ -332,7 +334,7 @@ export function bootstrapGameState(params: {
   shortReason?: "library" | "lookup" | null;
   participants: Array<{ userId: number; username: string | null; avatar?: string | null }>;
   mode?: string;
-  config?: { roundDurationMs?: number; autoAdvance?: boolean };
+  config?: { roundDurationMs?: number; autoAdvance?: boolean; guessMode?: GuessMode };
   sessionId?: number;
   /** Id de la salle en base (copie de secours). */
   roomId?: number;
@@ -380,6 +382,7 @@ export function bootstrapGameState(params: {
     config: {
       autoAdvance: params.config?.autoAdvance ?? false,
       roundDurationMs: params.config?.roundDurationMs ?? DEFAULT_LISTENING_MS,
+      guessMode: params.config?.guessMode ?? "both",
     },
   };
 
@@ -708,6 +711,8 @@ export function clearGame(roomCode: string): void {
 export function restoreGame(saved: Pick<RestoredGame, "game" | "roomAbsent" | "savedAt">, now = Date.now()): GameState {
   const game = saved.game;
   const state = game.state;
+  // Copie d'avant T55 (sans le champ) : titre et artiste, comme alors.
+  state.config = { ...state.config, guessMode: guessModeOrDefault(state.config?.guessMode) };
   const shift = Math.max(0, now - saved.savedAt) + RESTART_GRACE_MS;
   const later = (t: number | null) => (t == null ? null : t + shift);
   state.timing = { startAt: later(state.timing.startAt), revealAt: later(state.timing.revealAt) };
@@ -845,9 +850,11 @@ export function recordAnswer(
   // Prevent double submission — keep first answer
   if (player.hasAnswered) return ctx.state;
   player.hasAnswered = true;
-  player.lastGuess = guess;
-  player.lastGuessTitle = guessTitle ?? null;
-  player.lastGuessArtist = guessArtist ?? null;
+  // Titre seul ou artiste seul (T55) : le champ non demande n'est pas garde.
+  const kept = answerForMode(ctx.state.config.guessMode, { guess, guessTitle, guessArtist });
+  player.lastGuess = kept.guess;
+  player.lastGuessTitle = kept.guessTitle;
+  player.lastGuessArtist = kept.guessArtist;
   player.lastSourceGuess = sourceUserId ?? null;
   player.answerAt = Date.now();
   // Il repond : il n'est plus absent (T22), ni ici ni a la partie suivante.
@@ -1011,6 +1018,7 @@ export function revealRound(roomCode: string): GameState | undefined {
     const { next, gained } = computeScore({
       previous: player,
       detail,
+      guessMode: ctx.state.config.guessMode,
       answerAt: player.answerAt,
       startAt: startAt,
       maxDuration: ctx.state.timing.revealAt && startAt ? ctx.state.timing.revealAt - startAt : ctx.roundDurationMs,
@@ -1167,6 +1175,8 @@ export function clearGameIfFinished(roomCode: string, only?: GameState): void {
 function computeScore(params: {
   previous: PlayerState;
   detail: GuessDetail;
+  /** Ce qu'on devine (T55) : seul l'element demande est juge. */
+  guessMode?: GuessMode;
   answerAt: number | null | undefined;
   startAt: number | null;
   maxDuration?: number | null;
@@ -1175,18 +1185,18 @@ function computeScore(params: {
   /** L'hote qui presente seulement : il ne marque rien (roundScoring.ts). */
   presenter?: boolean;
 }): { next: PlayerState; gained: number; verdict: Verdict } {
-  const { previous, detail, answerAt, startAt, maxDuration, ownerGuessed, presenter } = params;
-  const verdict = detail.verdict;
+  const { previous, detail, guessMode = "both", answerAt, startAt, maxDuration, ownerGuessed, presenter } = params;
+  // En titre seul ou artiste seul : juste ou faux, jamais « Presque ».
+  const { titleOk: correctTitle, artistOk: correctArtist, verdict } = judgeForMode(guessMode, detail);
   // Temps mesure par le serveur : startAt et answerAt sont deux heures serveur.
   const reactionMs = startAt && answerAt ? Math.max(0, answerAt - startAt) : null;
   const duration = maxDuration ?? DEFAULT_LISTENING_MS;
-  const correctTitle = detail.matchedTitle;
-  const correctArtist = detail.matchedArtist;
-  const correctBoth = correctTitle && correctArtist;
+  const correctAnswer = verdict === "correct";
 
   // Bareme Kahoot (T43) : rapidite, serie, « qui a ajoute ». Le cumul des
   // temps (totalReactionMs) reste le departage d'egalite.
   const { points, gained, streak } = roundPoints({
+    guess: guessMode,
     titleOk: correctTitle,
     artistOk: correctArtist,
     ownerOk: ownerGuessed === true,
@@ -1197,7 +1207,7 @@ function computeScore(params: {
   });
 
   const rounds = previous.rounds + 1;
-  const correctCount = previous.correct + (correctBoth ? 1 : 0);
+  const correctCount = previous.correct + (correctAnswer ? 1 : 0);
   const next: PlayerState = {
     ...previous,
     rounds,

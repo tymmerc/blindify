@@ -43,6 +43,7 @@ import { LOOKUPS_PER_ROUND, LookupGuard } from "../services/lookupGuard";
 import { generateRoomCode } from "../utils/roomCode";
 import { validRoomCode } from "../utils/socketValidation";
 import { announceGameStart } from "../services/gameStartAnnounce";
+import { guessModeOrDefault, parseGuessMode } from "../services/guessMode";
 export { generateRoomCode };
 
 async function ensureRoomParticipantPrefs(): Promise<void> {
@@ -50,13 +51,16 @@ async function ensureRoomParticipantPrefs(): Promise<void> {
   await pool.query(`ALTER TABLE room_participants ADD COLUMN IF NOT EXISTS playlist_pref TEXT`);
 }
 
-async function ensureRoomFlags(): Promise<void> {
+/** Colonnes de la salle reglables par l'hote. Aussi lance au demarrage (index.ts) : les SELECT de la salle les lisent. */
+export async function ensureRoomFlags(): Promise<void> {
   await pool.query(`ALTER TABLE multiplayer_rooms ADD COLUMN IF NOT EXISTS auto_advance BOOLEAN DEFAULT FALSE`);
   await pool.query(`ALTER TABLE multiplayer_rooms ADD COLUMN IF NOT EXISTS mode TEXT DEFAULT 'friends'`);
   // Mode event : l'hote choisit de jouer (host_plays=true) ou de presenter seulement.
   await pool.query(`ALTER TABLE multiplayer_rooms ADD COLUMN IF NOT EXISTS host_plays BOOLEAN DEFAULT FALSE`);
   // Config de partie reglable par l'hote depuis le lobby (NULL = defaut du mode).
   await pool.query(`ALTER TABLE multiplayer_rooms ADD COLUMN IF NOT EXISTS round_duration_ms INTEGER`);
+  // Ce qu'on devine (T55) : "title" ou "artist" ; NULL = titre et artiste.
+  await pool.query(`ALTER TABLE multiplayer_rooms ADD COLUMN IF NOT EXISTS guess_mode TEXT`);
 }
 
 /**
@@ -365,7 +369,7 @@ export const roomsController = {
       if (already.length) {
         const { rows: fullRoom } = await pool.query(
           `SELECT id, room_code, host_user_id, status, max_players, question_count, difficulty,
-                  session_id, auto_advance, mode, host_plays, round_duration_ms
+                  session_id, auto_advance, mode, host_plays, round_duration_ms, guess_mode
            FROM multiplayer_rooms WHERE id=$1 LIMIT 1`,
           [room.id]
         );
@@ -428,7 +432,7 @@ export const roomsController = {
     }
 
     const { rows: roomRows } = await pool.query(
-      `SELECT id, room_code, host_user_id, status, max_players, question_count, difficulty, session_id, auto_advance, mode, host_plays, round_duration_ms
+      `SELECT id, room_code, host_user_id, status, max_players, question_count, difficulty, session_id, auto_advance, mode, host_plays, round_duration_ms, guess_mode
        FROM multiplayer_rooms WHERE room_code=$1 LIMIT 1`,
       [code]
     );
@@ -531,7 +535,7 @@ export const roomsController = {
     }
 
     const { rows: roomRows } = await pool.query(
-      `SELECT id, room_code, host_user_id, status, max_players, question_count, difficulty, session_id, auto_advance, mode, host_plays, round_duration_ms
+      `SELECT id, room_code, host_user_id, status, max_players, question_count, difficulty, session_id, auto_advance, mode, host_plays, round_duration_ms, guess_mode
        FROM multiplayer_rooms WHERE room_code=$1 LIMIT 1`,
       [code]
     );
@@ -751,7 +755,7 @@ export const roomsController = {
     });
   },
 
-  // Config de partie reglable par l'hote depuis le lobby (manches + duree de round).
+  // Config de partie reglable par l'hote depuis le lobby (manches, duree de round, ce qu'on devine).
   async updateConfig(req: Request, res: Response): Promise<void> {
     const code = typeof req.params?.code === "string" ? req.params.code.toUpperCase() : "";
     if (!code) {
@@ -783,7 +787,14 @@ export const roomsController = {
     const roundSecondsRaw = Number(req.body?.roundSeconds);
     const questionCount = Number.isInteger(questionCountRaw) ? Math.min(30, Math.max(3, questionCountRaw)) : null;
     const roundSeconds = Number.isInteger(roundSecondsRaw) ? Math.min(60, Math.max(5, roundSecondsRaw)) : null;
-    if (questionCount === null && roundSeconds === null) {
+    // Ce qu'on devine (T55) : liste blanche, une valeur inconnue est refusee.
+    const guessModeGiven = req.body?.guessMode !== undefined;
+    const guessMode = guessModeGiven ? parseGuessMode(req.body.guessMode) : null;
+    if (guessModeGiven && guessMode === null) {
+      fail(res, "invalid_config", "Ce choix n'existe pas : titre et artiste, le titre ou l'artiste.", 400);
+      return;
+    }
+    if (questionCount === null && roundSeconds === null && guessMode === null) {
       fail(res, "invalid_config", "Aucun réglage valide fourni", 400);
       return;
     }
@@ -794,7 +805,11 @@ export const roomsController = {
     if (roundSeconds !== null) {
       await pool.query(`UPDATE multiplayer_rooms SET round_duration_ms=$1 WHERE id=$2`, [roundSeconds * 1000, room.id]);
     }
-    ok(res, { questionCount, roundSeconds });
+    if (guessMode !== null) {
+      // Le defaut reste NULL en base : une salle d'avant T55 et une salle reglee sur « les deux » se lisent pareil.
+      await pool.query(`UPDATE multiplayer_rooms SET guess_mode=$1 WHERE id=$2`, [guessMode === "both" ? null : guessMode, room.id]);
+    }
+    ok(res, { questionCount, roundSeconds, guessMode });
   },
 
   async startGame(req: Request, res: Response): Promise<void> {
@@ -869,7 +884,7 @@ export const roomsController = {
     const preferredProvider = req.body?.provider as MusicProvider | undefined;
 
     const { rows: roomRows } = await pool.query(
-      `SELECT id, room_code, host_user_id, status, max_players, question_count, difficulty, mode, host_plays, auto_advance, session_id, round_duration_ms
+      `SELECT id, room_code, host_user_id, status, max_players, question_count, difficulty, mode, host_plays, auto_advance, session_id, round_duration_ms, guess_mode
        FROM multiplayer_rooms
        WHERE room_code=$1 LIMIT 1`,
       [code]
@@ -1528,6 +1543,7 @@ export const roomsController = {
         config: {
           autoAdvance: room.auto_advance ?? false,
           roundDurationMs,
+          guessMode: guessModeOrDefault(room.guess_mode),
         },
         sessionId: session.id,
         roomId: room.id,

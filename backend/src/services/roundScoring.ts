@@ -8,15 +8,21 @@
  *   duree de la manche.
  * - Un seul des deux (« Presque ») : la moitie. C'etait deja la regle avec
  *   1 point par element juste.
+ * - « On devine » le titre seul ou l'artiste seul (T55, `guess`) : l'element
+ *   demande juste vaut les points pleins (1000 a 500), sans « Presque ».
+ *   L'autre element ne compte pas, meme juste.
  * - « Qui a ajoute le morceau » juste : +200 fixe, sans lien avec la vitesse.
- * - Serie : une manche avec au moins le titre ou l'artiste la prolonge, toute
- *   autre la remet a zero (« Je sais pas » et pas de reponse compris). +100 a
- *   la 2e manche d'affilee, +200 a la 3e, jusqu'a +500.
+ * - Serie : une manche avec au moins le titre ou l'artiste la prolonge (en
+ *   titre seul ou artiste seul, l'element demande), toute autre la remet a
+ *   zero (« Je sais pas » et pas de reponse compris). +100 a la 2e manche
+ *   d'affilee, +200 a la 3e, jusqu'a +500.
  * - Jamais de points negatifs. L'hote qui presente ne marque rien.
  *
  * Le solo, le chrono, le buzzer, les defis et le mode streamer gardent leur
  * propre bareme : rien ici n'est importe par eux.
  */
+import type { GuessMode } from "../types/game";
+
 export const SCORING = {
   maxPoints: 1000,
   minPoints: 500,
@@ -55,6 +61,8 @@ export function streakBonus(streak: number): number {
 }
 
 export function roundPoints(params: {
+  /** Ce qu'on devine (T55) : titre et artiste par defaut. */
+  guess?: GuessMode;
   titleOk: boolean;
   artistOk: boolean;
   ownerOk: boolean;
@@ -66,14 +74,15 @@ export function roundPoints(params: {
   /** L'hote qui presente seulement : jamais de points, serie intacte. */
   presenter?: boolean;
 }): { points: RoundPoints; gained: number; streak: number } {
-  const { titleOk, artistOk, ownerOk, reactionMs, durationMs, previousStreak, presenter } = params;
+  const { guess = "both", titleOk, artistOk, ownerOk, reactionMs, durationMs, previousStreak, presenter } = params;
   if (presenter) {
     return { points: { answer: 0, streak: 0, owner: 0, ms: null }, gained: 0, streak: previousStreak };
   }
-  const found = titleOk || artistOk;
+  const found = guess === "title" ? titleOk : guess === "artist" ? artistOk : titleOk || artistOk;
+  const complete = guess === "both" ? titleOk && artistOk : found;
   // Sans heure de depart connue, une reponse juste vaut le minimum.
   const full = found ? speedPoints(reactionMs ?? durationMs, durationMs) : 0;
-  const answer = titleOk && artistOk ? full : found ? Math.round(full / 2) : 0;
+  const answer = complete ? full : found ? Math.round(full / 2) : 0;
   const streak = found ? previousStreak + 1 : 0;
   const points: RoundPoints = {
     answer,

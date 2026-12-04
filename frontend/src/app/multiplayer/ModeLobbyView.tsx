@@ -36,6 +36,7 @@ import { ResultsView } from "./LobbyViews"
 import { multiplayerFeedbackContext } from "@/lib/feedback"
 import { ENTRY_ROUTE, HEADER_COPY } from "./lobbyCopy"
 import { roomSeconds } from "./lobbyKit"
+import { toGuessMode } from "@/lib/guessMode"
 import type { LobbyRendererProps, LobbySurface, LobbyViewState } from "./lobbyTypes"
 import { initialLobbyContext, lobbyReducer } from "./lobbyMachine"
 import { RequestTimeoutError, withTimeoutRetry } from "@/lib/withTimeoutRetry"
@@ -1044,7 +1045,7 @@ export function ModeLobbyView({ mode, modeConfig, intent, initialJoinCode, autoj
   )
 
   const handleCreateRoom = useCallback(
-    async (hostPlays?: boolean, preset?: Pick<HostedRoom, "questionCount" | "roundSeconds">) => {
+    async (hostPlays?: boolean, preset?: Pick<HostedRoom, "questionCount" | "roundSeconds" | "guessMode">) => {
       if (!requireSession()) return
       if (!canHostNow && lobby.status !== "waiting") return
       if (lobby.status === "creating") return
@@ -1056,12 +1057,18 @@ export function ModeLobbyView({ mode, modeConfig, intent, initialJoinCode, autoj
         const questionCount = preset?.questionCount ?? 10
         const { room: fresh } = await api.createRoom({ questionCount, nickname: initialNickname || undefined, mode, hostPlays })
         let created = fresh
-        // Salle rouverte apres expiration : meme temps de reponse que l'ancienne.
-        // Applique AVANT d'afficher le lobby (les reglages lisent la salle au montage).
-        if (preset?.roundSeconds) {
+        // Salle rouverte apres expiration : meme temps de reponse et meme « On devine »
+        // que l'ancienne. Applique AVANT d'afficher le lobby (les reglages lisent la salle au montage).
+        const roundSeconds = preset?.roundSeconds
+        const guessMode = preset?.guessMode && preset.guessMode !== "both" ? preset.guessMode : undefined
+        if (roundSeconds || guessMode) {
           try {
-            await api.updateRoomConfig(fresh.room_code, { roundSeconds: preset.roundSeconds })
-            created = { ...fresh, round_duration_ms: preset.roundSeconds * 1000 }
+            await api.updateRoomConfig(fresh.room_code, { ...(roundSeconds ? { roundSeconds } : {}), ...(guessMode ? { guessMode } : {}) })
+            created = {
+              ...fresh,
+              ...(roundSeconds ? { round_duration_ms: roundSeconds * 1000 } : {}),
+              ...(guessMode ? { guess_mode: guessMode } : {}),
+            }
           } catch (cfgErr) {
             console.error("recreate_config_failed", cfgErr)
           }
@@ -1072,6 +1079,7 @@ export function ModeLobbyView({ mode, modeConfig, intent, initialJoinCode, autoj
           hostPlays: created.host_plays === true,
           questionCount: created.question_count ?? questionCount,
           roundSeconds: roomSeconds(created),
+          guessMode: toGuessMode(created.guess_mode),
         })
         setExpiredCode(null)
         setErrorCode(null)

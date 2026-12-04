@@ -55,7 +55,7 @@ import { startStallWatchdog } from "./services/realtimeOrchestrator";
 import { restoreGames } from "./services/gameRestore";
 import { gameBackupsSettled } from "./services/realtimeGame";
 import { startIdleWatch } from "./services/idleGames";
-import { stopIdleGame } from "./controllers/roomsController";
+import { ensureRoomFlags, stopIdleGame } from "./controllers/roomsController";
 import { reportGameStartNotifStatus } from "./services/gameStartAnnounce";
 import { logger } from "./utils/logger";
 import { buildAllowedOrigins, matchesAllowedOrigin } from "./utils/origins";
@@ -390,7 +390,11 @@ const userTracksReady = ensureLinksSchema()
   .catch(err => logger.error("discord_schema_boot_failed", { error: err }))
   // Photos de profil (migration 008, T39) : meme regle.
   .then(() => ensureUserPhotosSchema())
-  .catch(err => logger.error("user_photos_schema_boot_failed", { error: err }));
+  .catch(err => logger.error("user_photos_schema_boot_failed", { error: err }))
+  // Colonnes reglables de la salle (guess_mode, T55) : les SELECT de la salle
+  // et du salon Discord les lisent, avant meme la premiere salle creee.
+  .then(() => ensureRoomFlags())
+  .catch(err => logger.error("room_flags_schema_boot_failed", { error: err }));
 ensureResponseSchema().catch(err => logger.error("response_schema_boot_failed", { error: err }));
 // Retours de fin de partie : la migration 004 cree la table en prod ; le
 // demarrage la cree la ou elle manque encore (pile de test, CI).

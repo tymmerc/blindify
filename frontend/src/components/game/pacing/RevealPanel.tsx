@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion"
 import { ArrowRight } from "lucide-react"
 import { pacingScreen, secondsUntil } from "@/lib/roundPacing"
+import { toGuessMode } from "@/lib/guessMode"
 import type { MultiplayerGameState, MultiplayerPlayerState, RevealStep } from "@/lib/types"
 import { RoundAnswerScreen } from "./RoundAnswerScreen"
 import { RoundScoreboard } from "./RoundScoreboard"
@@ -61,7 +62,7 @@ export function RevealPanel({ state, players, meId, onNext, now, large = false, 
             {step === "scores" ? (
               <RoundScoreboard players={players} round={state.currentRound} meId={meId} large={large} />
             ) : (
-              <RoundAnswerScreen track={state.currentTrack} players={players} meId={meId} large={large} />
+              <RoundAnswerScreen track={state.currentTrack} players={players} meId={meId} large={large} guessMode={toGuessMode(state.config?.guessMode)} />
             )}
           </motion.div>
         </AnimatePresence>

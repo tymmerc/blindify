@@ -23,6 +23,7 @@ import { ANSWER_INPUT_PROPS } from "@/lib/answerInput"
 import { LobbyDock } from "@/app/multiplayer/LobbyDock"
 import { ABSENT_LABEL, ABSENT_NOTICE, IDLE_PRESENT_ACTION, SILENT_RESUME_ACTION, idlePauseText, silentPauseText } from "@/lib/absence"
 import { tableIntro } from "@/lib/tableIntro"
+import { asksArtist, asksTitle, toGuessMode } from "@/lib/guessMode"
 
 const VINYL_GROOVES = "repeating-radial-gradient(circle at 50% 50%, #241a10 0 2.5px, #3a2a1a 2.5px 5px)"
 
@@ -544,6 +545,8 @@ export function MultiplayerGameClient({
     singleContributor: state?.singleContributor,
     playerCount: sortedPlayersFixed.length,
   })
+  // « On devine » (T55) : un seul champ quand l'hote ne demande que le titre ou l'artiste.
+  const guessMode = toGuessMode(state?.config?.guessMode)
 
   const handleSubmit = () => {
     if (uiPhase !== "guessing" || disabled || localHasAnswered || justSubmitted) return
@@ -1176,7 +1179,8 @@ export function MultiplayerGameClient({
                             handleSubmit()
                           }}
                         >
-                          <div className="grid gap-4 sm:grid-cols-2">
+                          <div className={`grid gap-4 ${guessMode === "both" ? "sm:grid-cols-2" : ""}`}>
+                            {asksTitle(guessMode) ? (
                             <label className="space-y-2 text-xs text-[var(--muted)]">
                               <span className="text-[11px] font-bold uppercase tracking-[0.22em]">Titre</span>
                               <div className="relative">
@@ -1199,6 +1203,8 @@ export function MultiplayerGameClient({
                                 )}
                               </div>
                             </label>
+                            ) : null}
+                            {asksArtist(guessMode) ? (
                             <label className="space-y-2 text-xs text-[var(--muted)]">
                               <span className="text-[11px] font-bold uppercase tracking-[0.22em]">Artiste</span>
                               <div className="relative">
@@ -1221,6 +1227,7 @@ export function MultiplayerGameClient({
                                 )}
                               </div>
                             </label>
+                            ) : null}
                           </div>
 
                           {askOwner && (

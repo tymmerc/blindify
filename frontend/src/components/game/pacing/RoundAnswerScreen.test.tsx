@@ -41,6 +41,24 @@ describe("RoundAnswerScreen : ses points (T43)", () => {
     }
   })
 
+  it("« On devine » l'artiste seul (T55) : la reponse en entier, seul l'artiste tape", () => {
+    const solo: MultiplayerPlayerState[] = [{
+      userId: 1, username: "Lou", score: 1000, hasAnswered: true, isReady: false, lastVerdict: "correct",
+      lastGuessTitle: null, lastGuessArtist: "Stromae", lastTitleOk: false, lastArtistOk: true,
+      lastGained: 1000, lastPoints: { answer: 1000, streak: 0, owner: 0, ms: 0 }, streak: 1,
+    }]
+    const { container } = render(<RoundAnswerScreen track={track} players={solo} meId={1} guessMode="artist" />)
+    // Le titre et l'artiste du morceau restent montres.
+    expect(screen.getByRole("heading", { name: "Formidable" })).toBeInTheDocument()
+    expect(screen.getByText("artiste")).toBeInTheDocument()
+    const row = screen.getByTestId("reponse-joueur")
+    expect(row.textContent).toContain("Stromae")
+    expect(row.textContent).not.toContain("rien")
+    expect(row.textContent).not.toContain("Presque")
+    expect(screen.getByTestId("detail-points").textContent).toContain("artiste en 0,0 s")
+    expect(container.textContent).not.toContain("titre · artiste")
+  })
+
   it("+0 sans detail quand on n'a rien trouve", () => {
     render(<RoundAnswerScreen track={track} players={players} meId={2} />)
     expect(screen.getByTestId("mes-points").textContent).toContain("+0")

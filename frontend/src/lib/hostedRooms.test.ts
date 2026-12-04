@@ -23,6 +23,15 @@ describe("hostedRooms : les salles creees dans ce navigateur", () => {
     expect(findHostedRoom("ABC123")).toMatchObject({ questionCount: 20, roundSeconds: 30 })
   })
 
+  it("garde ce qu'on devine (T55), et une note d'avant reste lisible", () => {
+    rememberHostedRoom({ ...base, code: "ABC123" })
+    expect(findHostedRoom("ABC123")?.guessMode).toBeUndefined()
+    updateHostedRoom("ABC123", { guessMode: "title" })
+    expect(findHostedRoom("ABC123")?.guessMode).toBe("title")
+    window.localStorage.setItem(HOSTED_ROOMS_KEY, JSON.stringify([{ ...base, code: "ABC123", guessMode: "tout", savedAt: 1 }]))
+    expect(findHostedRoom("ABC123")).toBeNull()
+  })
+
   it("ignore un reglage pour une salle inconnue", () => {
     updateHostedRoom("NOPE12", { questionCount: 20 })
     expect(window.localStorage.getItem(HOSTED_ROOMS_KEY)).toBeNull()

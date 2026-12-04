@@ -12,11 +12,12 @@
 // Sur telephone le bouton Lancer vit dans une barre collee en bas de l'ecran :
 // avant, il fallait descendre sous la musique et les reglages pour le trouver.
 
-import { useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { Check, Copy, Crown, Share2 } from "lucide-react"
 import { api } from "@/lib/api"
 import { updateHostedRoom } from "@/lib/hostedRooms"
-import type { MultiplayerParticipant, MultiplayerRoom } from "@/lib/types"
+import { GUESS_MODE_CHOICES, toGuessMode } from "@/lib/guessMode"
+import type { GuessMode, MultiplayerParticipant, MultiplayerRoom } from "@/lib/types"
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar"
 
 export const PAPER = "rgb(var(--c-paper))"
@@ -304,20 +305,73 @@ function Segmented<T extends number>({
   )
 }
 
+/**
+ * « On devine » (T55) : un vrai groupe de boutons radio (fieldset et legende),
+ * dessine comme les reglages a cote. Les fleches du clavier passent d'un choix
+ * a l'autre ; l'invite le voit en lecture seule.
+ */
+function GuessModePicker({
+  value,
+  onPick,
+  accent,
+  accentText,
+  readOnly,
+}: {
+  value: GuessMode
+  onPick: (v: GuessMode) => void
+  accent: string
+  accentText: string
+  readOnly: boolean
+}) {
+  const name = useId()
+  return (
+    <fieldset className="m-0 min-w-0 border-0 p-0" disabled={readOnly}>
+      <legend className="mb-1.5 p-0 text-[11px] font-bold uppercase tracking-[0.18em] text-ink-2">On devine</legend>
+      <div className="grid grid-cols-3 overflow-hidden rounded-md border-2 border-line bg-paper">
+        {GUESS_MODE_CHOICES.map((choice, i) => {
+          const on = choice.value === value
+          return (
+            <label
+              key={choice.value}
+              // Contour encre au clavier seulement, comme les reglages a cote.
+              className={`relative flex items-center justify-center px-1 py-2 text-center text-[13px] font-bold leading-tight transition has-[:focus-visible]:z-10 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[-5px] has-[:focus-visible]:outline-line ${i > 0 ? "border-l-2 border-line" : ""} ${on ? "" : readOnly ? "text-sourd" : "cursor-pointer text-ink-2 hover:bg-paper-strong"}`}
+              style={on ? { background: accent, color: accentText } : undefined}
+            >
+              <input
+                type="radio"
+                name={name}
+                value={choice.value}
+                checked={on}
+                disabled={readOnly}
+                onChange={() => { if (!readOnly) onPick(choice.value) }}
+                className="sr-only"
+              />
+              {choice.label}
+            </label>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
+}
+
 /** Temps pour repondre de la salle, en secondes (rien de regle : le defaut). */
 export function roomSeconds(room: Pick<MultiplayerRoom, "round_duration_ms"> | null | undefined): number {
   return room?.round_duration_ms ? Math.round(room.round_duration_ms / 1000) : DEFAULT_ROUND_SECONDS
 }
 
 /** Reglages de l'hote, sauves au clic et appliques au lancement. Etait
- *  duplique a l'identique dans les lobbys a distance et autour d'une table. */
-export function RoundSettings({ room, accent, accentText, readOnly = false }: { room: MultiplayerRoom | null; accent: string; accentText: string; readOnly?: boolean }) {
+ *  duplique a l'identique dans les lobbys a distance et autour d'une table.
+ *  `withGuess` : le choix « On devine » (T55), pas en mode streamer. */
+export function RoundSettings({ room, accent, accentText, readOnly = false, withGuess = false }: { room: MultiplayerRoom | null; accent: string; accentText: string; readOnly?: boolean; withGuess?: boolean }) {
   const [ownRounds, setRounds] = useState<number>(room?.question_count ?? 10)
   const [ownSeconds, setSeconds] = useState<number>(roomSeconds(room))
+  const [ownGuess, setGuess] = useState<GuessMode>(toGuessMode(room?.guess_mode))
   // Invite : on affiche ce que l'hote a choisi (le salon est relu toutes les 4 s).
   const rounds = readOnly ? room?.question_count ?? 10 : ownRounds
   const seconds = readOnly ? roomSeconds(room) : ownSeconds
-  const save = (payload: { questionCount?: number; roundSeconds?: number }) => {
+  const guess = readOnly ? toGuessMode(room?.guess_mode) : ownGuess
+  const save = (payload: { questionCount?: number; roundSeconds?: number; guessMode?: GuessMode }) => {
     if (!room) return
     // Garde les reglages pour rouvrir la meme salle si elle expire (T7).
     updateHostedRoom(room.room_code, payload)
@@ -345,6 +399,15 @@ export function RoundSettings({ room, accent, accentText, readOnly = false }: { 
         accentText={accentText}
         readOnly={readOnly}
       />
+      {withGuess ? (
+        <GuessModePicker
+          value={guess}
+          onPick={g => { setGuess(g); save({ guessMode: g }) }}
+          accent={accent}
+          accentText={accentText}
+          readOnly={readOnly}
+        />
+      ) : null}
     </div>
   )
 }
