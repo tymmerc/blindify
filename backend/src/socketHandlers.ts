@@ -22,6 +22,7 @@ import {
   isPausedByIdle,
 } from "./services/realtimeGame";
 import { checkIdleGame } from "./services/idleGames";
+import { handleAudioReport } from "./services/audioReport";
 import * as lobbyRps from "./services/lobbyRps";
 import { validRoomCode, clampText, toIntOrNull, MAX_GUESS_LEN, MAX_CHAT_LEN } from "./utils/socketValidation";
 import {
@@ -790,6 +791,23 @@ export function registerSocketHandlers(io: Server, lastKnownUsername: Map<number
       await refreshRoundPreviews(io, roomCode);
       const snapshot = gameStateSnapshot(roomCode);
       if (snapshot) socket.emit("game:state", snapshot);
+    });
+
+    // Le mouchard du son (T57) : l'appareil qui diffuse dit si l'extrait de la
+    // manche tourne. Une ligne de journal, rien en base, jamais de pseudo.
+    const audioReportsSeen = new Map<string, number>();
+    socket.on("game:audio:report", (payload: { roomCode?: unknown }) => {
+      const roomCode = validRoomCode(payload?.roomCode);
+      if (!roomCode) return;
+      if (!allowEvent(socket.id, "audio", 3, 10_000)) return;
+      handleAudioReport(roomCode, payload, {
+        userId: currentUser.id,
+        socketRooms: socket.rooms,
+        userAgent: socket.handshake.headers["user-agent"],
+        seen: audioReportsSeen,
+        getState: getRealtimeState,
+        log: (message, meta) => logger.info(message, meta),
+      });
     });
 
     // Compteur de spectateurs (T18), redemande par le client a l'abonnement.

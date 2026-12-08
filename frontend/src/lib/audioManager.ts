@@ -6,6 +6,10 @@ export type AudioState = {
   playing: boolean;
   muted: boolean;
   volume: number;
+  /** Le volume a ete regle a la main pendant la visite (curseur). */
+  volumeChosen: boolean;
+  /** Position de lecture en secondes : deux mesures disent si l'extrait avance. */
+  position: number;
   lastStopReason: string | null;
 };
 
@@ -21,6 +25,7 @@ class AudioManager {
   private owner: AudioOwner | null = null;
   private muted = false;
   private volume = DEFAULT_AUDIO_VOLUME;
+  private volumeChosen = false;
   private lastStopReason: string | null = null;
   private listeners = new Set<(state: AudioState) => void>();
   private handlers: Array<[keyof HTMLMediaElementEventMap, EventListener]> = [];
@@ -45,6 +50,8 @@ class AudioManager {
       playing: active,
       muted: this.muted,
       volume: this.volume,
+      volumeChosen: this.volumeChosen,
+      position: this.audio?.currentTime ?? 0,
       lastStopReason: this.lastStopReason,
     };
   }
@@ -236,6 +243,12 @@ class AudioManager {
     this.volume = clampVolume(value);
     this.applyVolume();
     this.emit("volume");
+  }
+
+  /** Volume choisi par la personne (curseur) : il passe avant le volume de depart. */
+  chooseVolume(value: number, owner?: AudioOwner): void {
+    this.volumeChosen = true;
+    this.setVolume(value, owner);
   }
 }
 
