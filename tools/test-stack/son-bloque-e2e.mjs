@@ -32,14 +32,17 @@ const shots = []
 const shot = async (page, name) => { const f = path.join(OUT, `${name}.png`); await page.screenshot({ path: f }); shots.push(f) }
 
 // La regle d'autoplay, en plus strict que les navigateurs : tout play() d'un
-// vrai extrait hors d'un geste est refuse (mode "block") ou ne rend jamais la
+// vrai extrait hors d'un geste recent (moins d'une seconde) est refuse (mode "block") ou ne rend jamais la
 // main (mode "hang"). Le silence de deblocage (data:) passe.
 const AUTOPLAY = `(() => {
   const real = HTMLMediaElement.prototype.play
-  const S = window.__sound = { mode: "block", rejected: 0, hung: 0, allowed: 0 }
+  const S = window.__sound = { mode: "block", rejected: 0, hung: 0, allowed: 0, lastGesture: 0 }
+  for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, () => { S.lastGesture = Date.now() }, true)
   HTMLMediaElement.prototype.play = function (...a) {
     if (String(this.src || "").startsWith("data:")) return real.apply(this, a)
-    const gesture = navigator.userActivation ? navigator.userActivation.isActive : false
+    // Geste de moins d'une seconde : le clic sur « Lancer la partie », plus
+    // vieux, ne compte pas (l'activation de Chrome dure 5 s, plus que le 3-2-1).
+    const gesture = Date.now() - S.lastGesture < 1000
     if (!gesture && S.mode === "block") {
       S.rejected++
       return Promise.reject(new DOMException("play() failed because the user didn't interact with the document first.", "NotAllowedError"))
@@ -64,11 +67,12 @@ const calque = p => p.getByTestId("sound-unlock")
 const calqueVisible = p => calque(p).isVisible().catch(() => false)
 const sound = p => p.evaluate(() => ({ ...window.__sound }))
 const audioNow = p => p.evaluate(() => (window.__aud ? { paused: window.__aud.paused, t: window.__aud.currentTime } : null))
-const roundShown = p => p.evaluate(() => { const m = document.body.innerText.match(/(\d+)\s*\/\s*3\b/); return m ? Number(m[1]) : 0 })
+const roundShown = p => p.evaluate(() => { const m = document.body.innerText.match(/(\d+)\s*\/\s*5\b/); return m ? Number(m[1]) : 0 })
 
 const browser = await chromium.launch()
 let host = null
 let tel = null
+let tel2 = null
 let code = null
 const logStart = fs.existsSync(BACKEND_LOG) ? fs.statSync(BACKEND_LOG).size : 0
 try {
@@ -89,18 +93,24 @@ try {
   await hp.getByText("Je présente seulement").click({ timeout: 30000 })
   await hp.getByText("CODE DE LA SALLE").waitFor({ timeout: 30000 })
   code = await hp.locator("[data-code]").first().getAttribute("data-code")
-  await hp.getByRole("button", { name: "3", exact: true }).click()
+  await hp.getByRole("button", { name: "5", exact: true }).click()
   await hp.getByRole("button", { name: "20s", exact: true }).click()
   say(`salle ${code}`)
 
-  tel = await newPage(browser, { ...devices["Pixel 5"] }, "telephone", problems)
-  await tel.ctx.addInitScript(AUTOPLAY)
+  // Deux telephones : l'hote qui presente seulement en demande au moins deux.
+  const join = async (name, tag) => {
+    const t = await newPage(browser, { ...devices["Pixel 5"] }, tag, problems)
+    await t.ctx.addInitScript(AUTOPLAY)
+    await t.page.goto(`${APP}/?join=${code}`, { waitUntil: "networkidle", timeout: 60000 })
+    await t.page.locator("input:not([type=file])").first().fill(name)
+    await t.page.getByRole("button", { name: /continuer/i }).click()
+    await t.page.getByRole("button", { name: /rejoindre la partie/i }).click().catch(() => {})
+    await t.page.getByText("Tu es dans la partie").waitFor({ timeout: 60000 })
+    return t
+  }
+  tel = await join("Zoe", "telephone")
+  tel2 = await join("Max", "telephone 2")
   const tp = tel.page
-  await tp.goto(`${APP}/?join=${code}`, { waitUntil: "networkidle", timeout: 60000 })
-  await tp.locator("input:not([type=file])").first().fill("Zoe")
-  await tp.getByRole("button", { name: /continuer/i }).click()
-  await tp.getByRole("button", { name: /rejoindre la partie/i }).click().catch(() => {})
-  await tp.getByText("Tu es dans la partie").waitFor({ timeout: 60000 })
   await sleep(1500)
   await hp.getByRole("button", { name: /lancer la partie/i }).click()
 
@@ -124,8 +134,11 @@ try {
   await sleep(2500)
   await hp.mouse.click(300, 650)
   await until(async () => !(await calqueVisible(hp)), 5000, "manche 1 : le calque reste apres le clic")
+  // Le calque part tout de suite, le son une fois play() tenu puis le saut a la
+  // position : on laisse 1 s. Sans le saut, l'extrait serait vers 1 s, pas vers 5.
+  await sleep(1000)
   const a1 = await audioNow(hp)
-  if (a1 && !a1.paused && a1.t > 1.5) ok(`manche 1 : le son part au clic, a ${a1.t.toFixed(1)} s dans l'extrait (bonne position)`)
+  if (a1 && !a1.paused && a1.t > 3) ok(`manche 1 : le son part au clic, a ${a1.t.toFixed(1)} s dans l'extrait (bonne position)`)
   else bad(`manche 1 : etat du son apres le clic ${JSON.stringify(a1)}`)
   const heard = await heardTrack(hp, 6000)
   if (heard) ok("manche 1 : le son s'entend vraiment (sonde)")
@@ -171,15 +184,17 @@ try {
   else bad("resultats attendus absents du journal")
   if (log.every(l => l.includes("ecran"))) ok("seul l'ecran central rapporte (pas le telephone)")
   else bad("une ligne audio_round vient d'un autre appareil que l'ecran")
-  if (log.every(l => !/Ecran|Zoe|"userId"|127\.0\.0\.1/.test(l))) ok("aucun pseudo, identifiant ni IP dans les lignes")
+  if (log.every(l => !/Ecran|Zoe|Max|"userId"|127\.0\.0\.1/.test(l))) ok("aucun pseudo, identifiant ni IP dans les lignes")
   else bad("pseudo, identifiant ou IP dans une ligne audio_round")
 } catch (e) {
   bad(`arret : ${e.message.split("\n")[0]}`)
+  if (host) say(`    etat du son de l'ecran : ${JSON.stringify(await sound(host.page).catch(() => null))}, element : ${JSON.stringify(await audioNow(host.page).catch(() => null))}`)
   if (host) await shot(host.page, "erreur-ecran").catch(() => {})
   if (tel) await shot(tel.page, "erreur-telephone").catch(() => {})
 } finally {
   await host?.ctx.close().catch(() => {})
   await tel?.ctx.close().catch(() => {})
+  await tel2?.ctx.close().catch(() => {})
   await browser.close()
 }
 say(`\n${problems.length ? `ECHEC : ${problems.length} probleme(s)` : "OK : calque, tap, Entree, mesure des 2 s et journal verts"}`)
