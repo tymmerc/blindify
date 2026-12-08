@@ -24,7 +24,7 @@ import { LobbyDock } from "@/app/multiplayer/LobbyDock"
 import { ABSENT_LABEL, ABSENT_NOTICE, IDLE_PRESENT_ACTION, SILENT_RESUME_ACTION, idlePauseText, silentPauseText } from "@/lib/absence"
 import { tableIntro } from "@/lib/tableIntro"
 import { asksArtist, asksTitle, toGuessMode } from "@/lib/guessMode"
-import { SOUND_CHECK_MS, SOUND_REPORT_MS, SOUND_UNLOCK_TEXT, SOUND_SAMPLE_GAP_MS, playResultOf, soundDelay, soundRunning, startVolume, type SoundPlayResult, type SoundReport } from "@/lib/roundSound"
+import { SOUND_CHECK_MS, SOUND_REPORT_MS, SOUND_UNLOCK_TEXT, SOUND_SAMPLE_GAP_MS, isAbortError, playResultOf, soundDelay, soundRunning, startVolume, type SoundPlayResult, type SoundReport } from "@/lib/roundSound"
 
 const VINYL_GROOVES = "repeating-radial-gradient(circle at 50% 50%, #241a10 0 2.5px, #3a2a1a 2.5px 5px)"
 
@@ -158,8 +158,12 @@ export function MultiplayerGameClient({
   // Mobile : pas de slider in-app (cache <640px) -> on demarre a 100% pour que le
   // volume physique du telephone controle tout le niveau. Autour d'une table,
   // l'ecran central aussi (T57). Ailleurs, l'ordinateur garde le defaut + slider.
+  // Volume du singleton avant la partie : remis au demontage si on l'a monte
+  // nous-memes (sinon un solo lance ensuite repartirait a 100 %).
+  const volumeBeforeRef = useRef<number | null>(null)
   const [volume, setVolume] = useState(() => {
     const audio = audioManager.getState()
+    volumeBeforeRef.current = audio.volume
     return startVolume({
       mode,
       narrowScreen: typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches,
@@ -167,8 +171,11 @@ export function MultiplayerGameClient({
       current: audio.volume,
     })
   })
-  // Le navigateur bloque le son ou rien ne tourne : le calque « Touche l'écran » (T57).
+  // Le navigateur bloque le son. Autour d'une table : le calque « Touche
+  // l'écran » (T57). Ailleurs, comme avant : le premier tap relance le son.
   const [soundBlocked, setSoundBlocked] = useState(false)
+  // Calque, mesure des 2 s et rapport : seulement autour d'une table (decision du 08/12).
+  const soundCalque = mode === "event"
   // Resultat du play() automatique de la manche, pour le rapport. Cle = depart de la manche.
   const playOutcomeRef = useRef<{ key: number; result: SoundPlayResult } | null>(null)
   const soundReportedRef = useRef<number | null>(null)
@@ -261,11 +268,18 @@ export function MultiplayerGameClient({
 
   useEffect(() => {
     // Le volume de depart s'applique tout de suite : l'abonnement renvoie l'etat courant.
-    if (audioManager.getState().volume !== volume) audioManager.setVolume(volume)
-    return audioManager.subscribe(snapshot => {
+    const before = volumeBeforeRef.current
+    const raised = before !== null && before !== volume
+    if (raised) audioManager.setVolume(volume)
+    const unsubscribe = audioManager.subscribe(snapshot => {
       setMuted(snapshot.muted)
       setVolume(snapshot.volume)
     })
+    return () => {
+      unsubscribe()
+      // Volume de depart remis tel qu'il etait, sauf si la personne a regle le sien.
+      if (raised && !audioManager.getState().volumeChosen) audioManager.setVolume(before)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- au montage seulement : volume de depart.
   }, [])
 
@@ -385,12 +399,13 @@ export function MultiplayerGameClient({
           outcome.result = playResultOf(err)
           if (outcome.result === "not_allowed") {
             setSoundBlocked(true)
-          } else {
+          } else if (!isAbortError(err)) {
             // Extrait illisible (lien Deezer expire : 403 -> NotSupportedError).
             // Rejouer le meme lien ne sert a rien : on en demande un neuf, et la
-            // lecture repart dessus. Si rien ne tourne a 2 s, le calque s'affiche
-            // (T57). Une lecture interrompue (AbortError) passe aussi par ici :
-            // pas de calque tout de suite pour elle.
+            // lecture repart dessus. Autour d'une table, si rien ne tourne a 2 s,
+            // le calque s'affiche (T57) ; ailleurs, le watchdog relance.
+            // Une lecture interrompue (AbortError : piste changee entre-temps)
+            // n'est pas un lien mort : rien a redemander.
             console.error("multiplayer_audio_play_failed", err)
             askFreshPreview()
           }
@@ -425,13 +440,14 @@ export function MultiplayerGameClient({
 
   // Watchdog : pendant une phase audio, si rien ne joue alors que ca devrait
   // (extrait mort, lecture interrompue par le navigateur, race au rematch),
-  // on relance tout seul jusqu'a 2 fois, puis le calque « Touche l'écran ».
-  // Il attend la mesure des 2 s (plus bas) pour ne pas faire doublon avec elle.
+  // on relance tout seul jusqu'a 2 fois, puis on attend un geste (le calque
+  // autour d'une table, le premier tap ailleurs).
   useEffect(() => {
     if (!isAudioPhase || !currentTrack?.previewUrl || soundBlocked) return
     const id = setInterval(() => {
       const startAt = state?.timing?.startAt ?? 0
-      if (startAt && Date.now() < startAt + SOUND_CHECK_MS + 500) return // pas encore l'heure
+      // Autour d'une table, il attend la mesure des 2 s pour ne pas faire doublon.
+      if (startAt && Date.now() < startAt + (soundCalque ? SOUND_CHECK_MS + 500 : 1500)) return // pas encore l'heure
       if (audioManager.getState().playing) { audioRetriesRef.current = 0; return }
       askFreshPreview()
       if (audioRetriesRef.current < 2) {
@@ -459,17 +475,31 @@ export function MultiplayerGameClient({
   // figee) -> le calque tout de suite, sans attendre les relances du watchdog.
   const roundStartAt = state?.timing?.startAt ?? 0
   useEffect(() => {
-    if (!isAudioPhase || !currentTrack?.previewUrl || soundBlocked || !roundStartAt) return
+    if (!soundCalque || !isAudioPhase || !currentTrack?.previewUrl || soundBlocked || !roundStartAt) return
     return measureSound(soundDelay(roundStartAt, clock, SOUND_CHECK_MS), running => {
       if (!running) setSoundBlocked(true)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- clock lu au depart, pas a chaque tic.
   }, [isAudioPhase, currentTrack?.previewUrl, soundBlocked, roundStartAt])
 
+  // Le son repart sans le tap (retour sur l'onglet, chargement lent, relance) :
+  // le calque s'efface des que l'extrait joue et avance.
+  useEffect(() => {
+    if (!soundCalque || !soundBlocked) return
+    let before = audioManager.getState()
+    const id = setInterval(() => {
+      const now = audioManager.getState()
+      if (soundRunning(before, now)) setSoundBlocked(false)
+      before = now
+    }, 500)
+    return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soundBlocked])
+
   // T57 : le rapport du son, une fois par manche, 3 s apres le depart. Il ne
   // part que d'un appareil qui diffuse, et ne contient rien de la reponse.
   useEffect(() => {
-    if (!onSoundReport || !isAudioPhase || !currentTrack?.previewUrl || !roundStartAt || !currentRound) return
+    if (!soundCalque || !onSoundReport || !isAudioPhase || !currentTrack?.previewUrl || !roundStartAt || !currentRound) return
     if (soundReportedRef.current === roundStartAt) return
     return measureSound(soundDelay(roundStartAt, clock, SOUND_REPORT_MS), advancing => {
       soundReportedRef.current = roundStartAt
@@ -625,10 +655,11 @@ export function MultiplayerGameClient({
 
   // Le tap sur le calque (T57) : le son part dans le geste, a la bonne position
   // de l'extrait. Le calque disparait tout de suite et ne revient que si ca rebloque.
+  // Hors table, comme avant : pas de saut de position, le bouton reste jusqu'au succes.
   const handleManualPlay = async () => {
     if (!currentTrack?.previewUrl || playLoading) return
     setPlayLoading(true)
-    setSoundBlocked(false)
+    if (soundCalque) setSoundBlocked(false)
     const startAt = state?.timing?.startAt ?? 0
     const elapsed = startAt ? (clock - startAt) / 1000 : 0
     try {
@@ -637,17 +668,28 @@ export function MultiplayerGameClient({
         loop: true,
         volume,
         owner: "multiplayer",
-        seekTo: elapsed > 0.5 ? elapsed : 0,
+        ...(soundCalque ? { seekTo: elapsed > 0.5 ? elapsed : 0 } : {}),
       })
       audioManager.setMuted(muted, "multiplayer")
+      setSoundBlocked(false)
     } catch (err) {
       // Encore bloque : le calque revient. Lien mort : un lien neuf, puis le watchdog.
       if (playResultOf(err) === "not_allowed") setSoundBlocked(true)
-      else askFreshPreview()
+      else if (!isAbortError(err)) askFreshPreview()
     } finally {
       setPlayLoading(false)
     }
   }
+
+  // Hors table (comme avant T57) : si l'autoplay est bloque (invite qui n'a pas
+  // encore interagi), on relance le son au PREMIER tap n'importe ou sur la page.
+  useEffect(() => {
+    if (soundCalque || !soundBlocked || !isAudioPhase) return
+    const resume = () => { void handleManualPlay() }
+    document.addEventListener("pointerdown", resume, { once: true })
+    return () => document.removeEventListener("pointerdown", resume)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soundCalque, soundBlocked, isAudioPhase, currentTrack?.previewUrl])
 
   // Le navigateur met l'audio en pause quand l'onglet passe en arriere-plan (alt-tab entre
   // Safari/Chrome). Au retour, on relance le son tout seul -> plus besoin de couper/remettre.
@@ -773,24 +815,37 @@ export function MultiplayerGameClient({
     </div>
   ) : null
 
-  // Son bloque ou muet (T57) : un grand calque par-dessus le jeu, sur l'appareil
-  // qui diffuse. Un tap n'importe ou (ou Entree, le focus y est) lance le son.
-  const soundOverlay = soundBlocked && isAudioPhase && currentTrack?.previewUrl ? (
-    <button
-      type="button"
-      onClick={() => { void handleManualPlay() }}
-      data-testid="sound-unlock"
-      // Le jeu attend ce geste : le focus y va tout de suite, Entree marche.
-      // eslint-disable-next-line jsx-a11y/no-autofocus
-      autoFocus
-      className="fixed inset-0 z-[78] flex w-full cursor-pointer flex-col items-center justify-center gap-6 px-6 text-center text-on-ink outline-none focus-visible:ring-8 focus-visible:ring-inset focus-visible:ring-on-ink/70"
-      style={{ background: "rgb(var(--c-ink-block) / .94)" }}
-    >
-      <Volume2 aria-hidden className={isLargeUI ? "h-28 w-28" : "h-20 w-20"} />
-      <span className={`max-w-3xl font-display font-bold leading-tight ${isLargeUI ? "text-5xl sm:text-7xl" : "text-4xl sm:text-5xl"}`}>
-        {SOUND_UNLOCK_TEXT}
-      </span>
-    </button>
+  // Son bloque ou muet (T57, autour d'une table) : un grand calque par-dessus le
+  // jeu, sur l'appareil qui diffuse. Un tap n'importe ou (ou Entree, le focus y
+  // est) lance le son ; le focus revient ensuite ou il etait (champ de reponse).
+  const soundOverlayShown = soundCalque && soundBlocked && isAudioPhase && Boolean(currentTrack?.previewUrl)
+  const soundButtonRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!soundOverlayShown) return
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    soundButtonRef.current?.focus()
+    return () => {
+      if (previous && previous !== document.body && previous.isConnected) previous.focus()
+    }
+  }, [soundOverlayShown])
+  const soundOverlay = soundOverlayShown ? (
+    <div role="dialog" aria-modal="true" aria-labelledby="sound-unlock-label" className="fixed inset-0 z-[78]">
+      {/* Annonce a l'apparition, pour un lecteur d'ecran qui etait ailleurs. */}
+      <p role="alert" className="sr-only">{SOUND_UNLOCK_TEXT}</p>
+      <button
+        ref={soundButtonRef}
+        type="button"
+        onClick={() => { void handleManualPlay() }}
+        data-testid="sound-unlock"
+        className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-6 px-6 text-center text-on-ink outline-none focus-visible:ring-8 focus-visible:ring-inset focus-visible:ring-on-ink/70"
+        style={{ background: "rgb(var(--c-ink-block) / .94)" }}
+      >
+        <Volume2 aria-hidden className={isLargeUI ? "h-28 w-28" : "h-20 w-20"} />
+        <span id="sound-unlock-label" className={`max-w-3xl font-display font-bold leading-tight ${isLargeUI ? "text-5xl sm:text-7xl" : "text-4xl sm:text-5xl"}`}>
+          {SOUND_UNLOCK_TEXT}
+        </span>
+      </button>
+    </div>
   ) : null
 
   // Les ecrans entre deux manches (T38), les memes dans tous les modes.
@@ -828,7 +883,6 @@ export function MultiplayerGameClient({
       {pauseOverlay}
       {absentNotice}
       {countdown}
-      {soundOverlay}
       <TheaterGameView
         user={user}
         state={state}

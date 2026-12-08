@@ -29,6 +29,11 @@ export function playResultOf(err: unknown): SoundPlayResult {
   return (err as { name?: unknown } | null)?.name === "NotAllowedError" ? "not_allowed" : "error"
 }
 
+/** Lecture interrompue (piste changee entre-temps) : pas un lien mort. */
+export function isAbortError(err: unknown): boolean {
+  return (err as { name?: unknown } | null)?.name === "AbortError"
+}
+
 /** L'extrait tourne vraiment : il joue, et sa position a bouge entre deux mesures. */
 export function soundRunning(before: SoundSample, after: SoundSample): boolean {
   return after.playing && Number.isFinite(after.position) && after.position !== before.position

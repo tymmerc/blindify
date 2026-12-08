@@ -1849,7 +1849,8 @@ export function ModeLobbyView({ mode, modeConfig, intent, initialJoinCode, autoj
           spectators={spectators}
           onSendChat={sendChat}
           onPreviewBroken={round => socketRef.current?.emit("game:preview:refresh", { roomCode: room.room_code, round })}
-          onSoundReport={report => socketRef.current?.emit("game:audio:report", { roomCode: room.room_code, ...report })}
+          // Rapport du son (T57) : autour d'une table seulement.
+          onSoundReport={mode === "event" ? report => socketRef.current?.emit("game:audio:report", { roomCode: room.room_code, ...report }) : undefined}
         />
       )
     ) : view === "results" ? (

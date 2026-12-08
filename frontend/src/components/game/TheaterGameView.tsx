@@ -507,8 +507,8 @@ function GuessingStage({
           <div className="ta-base" />
           <div className="ta-bar"><div className="ta-head" /></div>
         </div>
-        {/* Pas de bouton ici : si le son est bloque, MultiplayerGameClient pose le
-            calque « Touche l'écran pour lancer le son » par-dessus le jeu (T57). */}
+        {/* Plus de bouton "cliquer pour lancer" : le son se debloque tout seul (host) ou au
+            premier tap n'importe ou (invite) — gere par MultiplayerGameClient. */}
         <span className="theater-arena-hint">33⅓ RPM · Stéréo</span>
       </div>
 

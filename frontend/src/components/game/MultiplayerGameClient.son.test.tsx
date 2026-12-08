@@ -38,7 +38,7 @@ const phone = { id: 2, username: "joueur", provider: "guest" } as never
 const SRC = "https://cdnt-preview.dzcdn.net/extrait.mp3"
 
 // La manche part dans 1 s (fin du 3-2-1).
-function round(n: number, now: number, mode: "event" | "friends" = "event"): MultiplayerGameState {
+function round(n: number, now: number, mode: "event" | "friends" | "streamer" = "event"): MultiplayerGameState {
   return {
     roomCode: "AB12CD",
     hostUserId: 1,
@@ -154,12 +154,85 @@ describe("T57 : le calque « Touche l'écran »", () => {
     expect(screen.queryByTestId("sound-unlock")).toBeNull()
   })
 
-  it("aussi entre amis (et dans l'activite Discord), ou chaque appareil diffuse", async () => {
+  it("s'efface tout seul quand le son repart sans le tap (retour sur l'onglet)", async () => {
     audio.play.mockRejectedValue(blocked())
+    const now = Date.now()
+    render(<MultiplayerGameClient user={presenter} serverNow={now} onAnswer={vi.fn()} mode="event" state={round(1, now)} />)
+    await advance(1_000)
+    expect(screen.getByTestId("sound-unlock")).toBeTruthy()
+    // audioManager.resume() a relance l'extrait : il joue et avance.
+    audio.state.playing = true
+    audio.state.position = 1
+    await advance(500)
+    audio.state.position = 1.5
+    await advance(600)
+    expect(screen.queryByTestId("sound-unlock")).toBeNull()
+  })
+
+  it("est un dialogue annonce, et rend le focus a l'element d'avant", async () => {
+    audio.play.mockRejectedValueOnce(blocked())
+    const before = document.createElement("input")
+    document.body.appendChild(before)
+    before.focus()
+    const now = Date.now()
+    render(<MultiplayerGameClient user={presenter} serverNow={now} onAnswer={vi.fn()} mode="event" state={round(1, now)} />)
+    before.focus()
+    await advance(1_000)
+    const dialog = screen.getByRole("dialog", { name: "Touche l'écran pour lancer le son" })
+    expect(dialog.getAttribute("aria-modal")).toBe("true")
+    expect(screen.getByRole("alert").textContent).toBe("Touche l'écran pour lancer le son")
+    expect(document.activeElement).toBe(screen.getByTestId("sound-unlock"))
+    audio.play.mockResolvedValue({})
+    fireEvent.click(screen.getByTestId("sound-unlock"))
+    await flush()
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(document.activeElement).toBe(before)
+    before.remove()
+  })
+
+  it("lecture interrompue (AbortError) : pas de demande de lien neuf", async () => {
+    audio.play.mockRejectedValue(Object.assign(new Error("interrupted"), { name: "AbortError" }))
+    const onPreviewBroken = vi.fn()
+    const now = Date.now()
+    render(<MultiplayerGameClient user={presenter} serverNow={now} onAnswer={vi.fn()} mode="event" onPreviewBroken={onPreviewBroken} state={round(1, now)} />)
+    await advance(1_000)
+    expect(onPreviewBroken).not.toHaveBeenCalled()
+    expect(screen.queryByTestId("sound-unlock")).toBeNull()
+  })
+})
+
+describe("T57 : hors table, rien ne change", () => {
+  it("entre amis (et dans l'activite Discord) : pas de calque, le premier tap relance le son", async () => {
+    audio.play.mockRejectedValueOnce(blocked())
     const now = Date.now()
     render(<MultiplayerGameClient user={phone} serverNow={now} onAnswer={vi.fn()} mode="friends" state={round(1, now, "friends")} />)
     await advance(1_000)
-    expect(screen.getByTestId("sound-unlock")).toBeTruthy()
+    expect(audio.play).toHaveBeenCalledTimes(1)
+    await advance(3_000)
+    expect(screen.queryByTestId("sound-unlock")).toBeNull()
+    audio.play.mockResolvedValue({})
+    fireEvent.pointerDown(document.body)
+    await flush()
+    expect(audio.play).toHaveBeenCalledTimes(2)
+    // Comme avant : pas de saut de position au tap.
+    expect(audio.play.mock.lastCall?.[0]?.seekTo).toBeUndefined()
+  })
+
+  it("streamer : rien ne tourne a 2 s, toujours pas de calque", async () => {
+    audio.play.mockReturnValue(new Promise(() => {}))
+    const now = Date.now()
+    render(<MultiplayerGameClient user={phone} serverNow={now} onAnswer={vi.fn()} mode="streamer" state={round(1, now, "streamer")} />)
+    await advance(4_000)
+    expect(screen.queryByTestId("sound-unlock")).toBeNull()
+  })
+
+  it("entre amis : pas de rapport du son", async () => {
+    audio.play.mockRejectedValue(blocked())
+    const onSoundReport = vi.fn()
+    const now = Date.now()
+    render(<MultiplayerGameClient user={phone} serverNow={now} onAnswer={vi.fn()} mode="friends" onSoundReport={onSoundReport} state={round(1, now, "friends")} />)
+    await advance(6_000)
+    expect(onSoundReport).not.toHaveBeenCalled()
   })
 })
 
