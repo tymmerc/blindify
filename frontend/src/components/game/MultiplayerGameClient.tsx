@@ -5,7 +5,7 @@ import { accentTexte } from "@/lib/accentText"
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import type { MultiplayerGameState, RevealStep, UserSummary } from "@/lib/types"
 import { Button } from "@/components/ui/button"
-import { Check, Clock, Lock, Play, Square, Users, Volume2, VolumeX, X } from "lucide-react"
+import { Check, Clock, Lock, Square, Users, Volume2, VolumeX, X } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import { audioManager } from "@/lib/audioManager"
 import { GAME_MODES, type GameModeConfig, type GameMode } from "@/lib/gameModes"
@@ -24,6 +24,7 @@ import { LobbyDock } from "@/app/multiplayer/LobbyDock"
 import { ABSENT_LABEL, ABSENT_NOTICE, IDLE_PRESENT_ACTION, SILENT_RESUME_ACTION, idlePauseText, silentPauseText } from "@/lib/absence"
 import { tableIntro } from "@/lib/tableIntro"
 import { asksArtist, asksTitle, toGuessMode } from "@/lib/guessMode"
+import { SOUND_CHECK_MS, SOUND_REPORT_MS, SOUND_UNLOCK_TEXT, SOUND_SAMPLE_GAP_MS, playResultOf, soundDelay, soundRunning, startVolume, type SoundPlayResult, type SoundReport } from "@/lib/roundSound"
 
 const VINYL_GROOVES = "repeating-radial-gradient(circle at 50% 50%, #241a10 0 2.5px, #3a2a1a 2.5px 5px)"
 
@@ -112,6 +113,8 @@ type Props = {
   onPreviewBroken?: (round: number) => void
   /** « Je suis là » (T22) : le joueur note absent, ou la partie en veille, repart. */
   onPresent?: () => void
+  /** Rapport du son de la manche (T57), envoye par l'appareil qui diffuse. */
+  onSoundReport?: (report: SoundReport) => void
 }
 
 type Phase = "guessing" | "locked" | "reveal"
@@ -128,6 +131,7 @@ export function MultiplayerGameClient({
   onStop,
   onPreviewBroken,
   onPresent,
+  onSoundReport,
   modeConfig,
   accentColor,
   mode,
@@ -152,15 +156,22 @@ export function MultiplayerGameClient({
   const [sourceGuess, setSourceGuess] = useState<number | null>(null)
   const [muted, setMuted] = useState(audioManager.getState().muted)
   // Mobile : pas de slider in-app (cache <640px) -> on demarre a 100% pour que le
-  // volume physique du telephone controle tout le niveau. Desktop garde le defaut + slider.
-  const [volume, setVolume] = useState(() =>
-    typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches
-      ? 1
-      : audioManager.getState().volume,
-  )
-  const [manualPlayRequired, setManualPlayRequired] = useState(false)
-  const [audioBrokenNotice, setAudioBrokenNotice] = useState(false)
-  const showAudioBrokenNotice = () => setAudioBrokenNotice(true)
+  // volume physique du telephone controle tout le niveau. Autour d'une table,
+  // l'ecran central aussi (T57). Ailleurs, l'ordinateur garde le defaut + slider.
+  const [volume, setVolume] = useState(() => {
+    const audio = audioManager.getState()
+    return startVolume({
+      mode,
+      narrowScreen: typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches,
+      chosen: audio.volumeChosen === true,
+      current: audio.volume,
+    })
+  })
+  // Le navigateur bloque le son ou rien ne tourne : le calque « Touche l'écran » (T57).
+  const [soundBlocked, setSoundBlocked] = useState(false)
+  // Resultat du play() automatique de la manche, pour le rapport. Cle = depart de la manche.
+  const playOutcomeRef = useRef<{ key: number; result: SoundPlayResult } | null>(null)
+  const soundReportedRef = useRef<number | null>(null)
   // Watchdog audio : force une re-execution de l'effet de lecture (relance).
   const [audioRetryNonce, setAudioRetryNonce] = useState(0)
   const audioRetriesRef = useRef(0)
@@ -249,10 +260,13 @@ export function MultiplayerGameClient({
   } as CSSProperties
 
   useEffect(() => {
+    // Le volume de depart s'applique tout de suite : l'abonnement renvoie l'etat courant.
+    if (audioManager.getState().volume !== volume) audioManager.setVolume(volume)
     return audioManager.subscribe(snapshot => {
       setMuted(snapshot.muted)
       setVolume(snapshot.volume)
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- au montage seulement : volume de depart.
   }, [])
 
   // Le serveur a refuse la reponse : retirer le lock optimiste "Envoyee" pour
@@ -360,20 +374,23 @@ export function MultiplayerGameClient({
 
     const playedSrc = currentTrack.previewUrl!
     const startPlayback = () => {
+      const outcome = { key: startAt, result: "pending" as SoundPlayResult }
+      playOutcomeRef.current = outcome
       audioManager.play({ src: playedSrc, loop: true, volume, owner: "multiplayer", seekTo })
         .then(() => {
-          setManualPlayRequired(false)
-          setAudioBrokenNotice(false)
+          outcome.result = "ok"
+          setSoundBlocked(false)
         })
         .catch((err) => {
-          if ((err as DOMException)?.name === "NotAllowedError") {
-            setManualPlayRequired(true)
+          outcome.result = playResultOf(err)
+          if (outcome.result === "not_allowed") {
+            setSoundBlocked(true)
           } else {
             // Extrait illisible (lien Deezer expire : 403 -> NotSupportedError).
-            // Rejouer le meme lien ne sert a rien : on en demande un neuf, et le
-            // watchdog relance la lecture (puis montre le bouton et le message
-            // si ca ne joue toujours pas). Avant, le bouton play apparaissait
-            // tout de suite, sans message, et rejouait le lien mort (T35).
+            // Rejouer le meme lien ne sert a rien : on en demande un neuf, et la
+            // lecture repart dessus. Si rien ne tourne a 2 s, le calque s'affiche
+            // (T57). Une lecture interrompue (AbortError) passe aussi par ici :
+            // pas de calque tout de suite pour elle.
             console.error("multiplayer_audio_play_failed", err)
             askFreshPreview()
           }
@@ -404,30 +421,71 @@ export function MultiplayerGameClient({
   }, [])
 
   // Nouvelle manche : le watchdog repart de zero.
-  useEffect(() => { audioRetriesRef.current = 0; setAudioBrokenNotice(false) }, [currentRound])
+  useEffect(() => { audioRetriesRef.current = 0 }, [currentRound])
 
   // Watchdog : pendant une phase audio, si rien ne joue alors que ca devrait
   // (extrait mort, lecture interrompue par le navigateur, race au rematch),
-  // on relance tout seul jusqu'a 2 fois, puis on montre le bouton play + un
-  // message. Fini les manches muettes sans explication.
+  // on relance tout seul jusqu'a 2 fois, puis le calque « Touche l'écran ».
+  // Il attend la mesure des 2 s (plus bas) pour ne pas faire doublon avec elle.
   useEffect(() => {
-    if (!isAudioPhase || !currentTrack?.previewUrl || manualPlayRequired) return
+    if (!isAudioPhase || !currentTrack?.previewUrl || soundBlocked) return
     const id = setInterval(() => {
       const startAt = state?.timing?.startAt ?? 0
-      if (startAt && Date.now() < startAt + 1500) return // pas encore l'heure
+      if (startAt && Date.now() < startAt + SOUND_CHECK_MS + 500) return // pas encore l'heure
       if (audioManager.getState().playing) { audioRetriesRef.current = 0; return }
       askFreshPreview()
       if (audioRetriesRef.current < 2) {
         audioRetriesRef.current += 1
         setAudioRetryNonce(n => n + 1) // re-execute l'effet de lecture
       } else {
-        setManualPlayRequired(true)
-        showAudioBrokenNotice()
+        setSoundBlocked(true)
       }
     }, 2500)
     return () => clearInterval(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAudioPhase, currentTrack?.previewUrl, manualPlayRequired, currentRound])
+  }, [isAudioPhase, currentTrack?.previewUrl, soundBlocked, currentRound])
+
+  // Deux mesures a 300 ms d'ecart : l'extrait tourne-t-il vraiment ?
+  const measureSound = (delay: number, done: (running: boolean) => void) => {
+    let second: ReturnType<typeof setTimeout> | undefined
+    const first = setTimeout(() => {
+      const before = audioManager.getState()
+      second = setTimeout(() => done(soundRunning(before, audioManager.getState())), SOUND_SAMPLE_GAP_MS)
+    }, Math.max(0, delay - SOUND_SAMPLE_GAP_MS))
+    return () => { clearTimeout(first); if (second) clearTimeout(second) }
+  }
+
+  // T57 : rien ne tourne 2 s apres le depart (play() jamais tenu, lecture
+  // figee) -> le calque tout de suite, sans attendre les relances du watchdog.
+  const roundStartAt = state?.timing?.startAt ?? 0
+  useEffect(() => {
+    if (!isAudioPhase || !currentTrack?.previewUrl || soundBlocked || !roundStartAt) return
+    return measureSound(soundDelay(roundStartAt, clock, SOUND_CHECK_MS), running => {
+      if (!running) setSoundBlocked(true)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- clock lu au depart, pas a chaque tic.
+  }, [isAudioPhase, currentTrack?.previewUrl, soundBlocked, roundStartAt])
+
+  // T57 : le rapport du son, une fois par manche, 3 s apres le depart. Il ne
+  // part que d'un appareil qui diffuse, et ne contient rien de la reponse.
+  useEffect(() => {
+    if (!onSoundReport || !isAudioPhase || !currentTrack?.previewUrl || !roundStartAt || !currentRound) return
+    if (soundReportedRef.current === roundStartAt) return
+    return measureSound(soundDelay(roundStartAt, clock, SOUND_REPORT_MS), advancing => {
+      soundReportedRef.current = roundStartAt
+      const audio = audioManager.getState()
+      const outcome = playOutcomeRef.current
+      onSoundReport({
+        round: currentRound,
+        result: outcome?.key === roundStartAt ? outcome.result : "pending",
+        paused: !audio.playing,
+        advancing,
+        volume: Math.round(audio.volume * 100) / 100,
+        muted: audio.muted,
+      })
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- clock lu au depart, pas a chaque tic.
+  }, [isAudioPhase, currentTrack?.previewUrl, roundStartAt, currentRound])
 
 
   // Reset justSubmitted as soon as reveal happens, so it's clean for the next round.
@@ -461,7 +519,7 @@ export function MultiplayerGameClient({
       setGuessTitle("")
       setSourceGuess(null)
       setJustSubmitted(false)
-      setManualPlayRequired(false)
+      setSoundBlocked(false)
     }
   }, [uiPhase, state?.currentRound])
 
@@ -565,35 +623,31 @@ export function MultiplayerGameClient({
 
   const [playLoading, setPlayLoading] = useState(false)
 
+  // Le tap sur le calque (T57) : le son part dans le geste, a la bonne position
+  // de l'extrait. Le calque disparait tout de suite et ne revient que si ca rebloque.
   const handleManualPlay = async () => {
     if (!currentTrack?.previewUrl || playLoading) return
     setPlayLoading(true)
+    setSoundBlocked(false)
+    const startAt = state?.timing?.startAt ?? 0
+    const elapsed = startAt ? (clock - startAt) / 1000 : 0
     try {
       await audioManager.play({
         src: currentTrack.previewUrl,
         loop: true,
         volume,
         owner: "multiplayer",
+        seekTo: elapsed > 0.5 ? elapsed : 0,
       })
       audioManager.setMuted(muted, "multiplayer")
-      setManualPlayRequired(false)
     } catch (err) {
-      // Keep manualPlayRequired visible so user can retry
-      if ((err as DOMException)?.name !== "NotAllowedError") askFreshPreview()
+      // Encore bloque : le calque revient. Lien mort : un lien neuf, puis le watchdog.
+      if (playResultOf(err) === "not_allowed") setSoundBlocked(true)
+      else askFreshPreview()
     } finally {
       setPlayLoading(false)
     }
   }
-
-  // Plus de bouton "cliquer pour lancer" : si l'autoplay est bloque (invite qui n'a pas
-  // encore interagi), on relance le son au PREMIER tap n'importe ou sur la page.
-  useEffect(() => {
-    if (!manualPlayRequired || !isAudioPhase) return
-    const resume = () => { void handleManualPlay() }
-    document.addEventListener("pointerdown", resume, { once: true })
-    return () => document.removeEventListener("pointerdown", resume)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [manualPlayRequired, isAudioPhase, currentTrack?.previewUrl])
 
   // Le navigateur met l'audio en pause quand l'onglet passe en arriere-plan (alt-tab entre
   // Safari/Chrome). Au retour, on relance le son tout seul -> plus besoin de couper/remettre.
@@ -719,6 +773,26 @@ export function MultiplayerGameClient({
     </div>
   ) : null
 
+  // Son bloque ou muet (T57) : un grand calque par-dessus le jeu, sur l'appareil
+  // qui diffuse. Un tap n'importe ou (ou Entree, le focus y est) lance le son.
+  const soundOverlay = soundBlocked && isAudioPhase && currentTrack?.previewUrl ? (
+    <button
+      type="button"
+      onClick={() => { void handleManualPlay() }}
+      data-testid="sound-unlock"
+      // Le jeu attend ce geste : le focus y va tout de suite, Entree marche.
+      // eslint-disable-next-line jsx-a11y/no-autofocus
+      autoFocus
+      className="fixed inset-0 z-[78] flex w-full cursor-pointer flex-col items-center justify-center gap-6 px-6 text-center text-on-ink outline-none focus-visible:ring-8 focus-visible:ring-inset focus-visible:ring-on-ink/70"
+      style={{ background: "rgb(var(--c-ink-block) / .94)" }}
+    >
+      <Volume2 aria-hidden className={isLargeUI ? "h-28 w-28" : "h-20 w-20"} />
+      <span className={`max-w-3xl font-display font-bold leading-tight ${isLargeUI ? "text-5xl sm:text-7xl" : "text-4xl sm:text-5xl"}`}>
+        {SOUND_UNLOCK_TEXT}
+      </span>
+    </button>
+  ) : null
+
   // Les ecrans entre deux manches (T38), les memes dans tous les modes.
   const revealPlayers = state?.players
     ? Object.values(state.players).filter(p => sortedPlayersFixed.some(s => s.userId === p.userId))
@@ -754,6 +828,7 @@ export function MultiplayerGameClient({
       {pauseOverlay}
       {absentNotice}
       {countdown}
+      {soundOverlay}
       <TheaterGameView
         user={user}
         state={state}
@@ -789,12 +864,12 @@ export function MultiplayerGameClient({
           setMuted(next)
         }}
         onVolumeChange={v => {
-          audioManager.setVolume(v, "multiplayer")
+          audioManager.chooseVolume(v, "multiplayer")
           setVolume(v)
           if (v > 0 && muted) { audioManager.setMuted(false); setMuted(false) }
           if (v === 0 && !muted) { audioManager.setMuted(true); setMuted(true) }
         }}
-        manualPlayRequired={manualPlayRequired}
+        manualPlayRequired={soundBlocked}
         isAudioPhase={isAudioPhase}
         onManualPlay={handleManualPlay}
         currentTrack={currentTrack}
@@ -819,14 +894,7 @@ export function MultiplayerGameClient({
       {countdown}
       {pauseOverlay}
       {absentNotice}
-      {audioBrokenNotice && (
-        <div
-          className="sticky top-0 z-[59] border-b-2 border-line px-3 py-2 text-center text-xs font-semibold sm:text-sm"
-          style={{ background: "#b3543f", color: "#f4ecdb" }}
-        >
-          Pas de son ? L&apos;extrait semble indisponible. Tente le bouton play, ou passez la manche.
-        </div>
-      )}
+      {soundOverlay}
       {hostGone && (
         <div
           className="sticky top-0 z-[60] border-b-2 border-line px-3 py-2 text-center text-xs font-semibold sm:text-sm"
@@ -899,7 +967,7 @@ export function MultiplayerGameClient({
                   value={muted ? 0 : Math.round(volume * 100)}
                   onChange={e => {
                     const v = Number(e.target.value) / 100
-                    audioManager.setVolume(v, "multiplayer")
+                    audioManager.chooseVolume(v, "multiplayer")
                     setVolume(v)
                     if (v > 0 && muted) {
                       audioManager.setMuted(false)
@@ -981,16 +1049,7 @@ export function MultiplayerGameClient({
                   <div className={`${panelClassName} relative overflow-hidden h-full flex flex-col items-center justify-center min-h-[60vh]`}>
                     {/* --- PRESENTER: GUESSING / LOCKED --- */}
                       <div className="relative flex flex-col items-center gap-8 py-6">
-                        <AnalogVinyl size={320} spinning={isPlaying && !manualPlayRequired && needleStage === "down"} accentColor={accent} coverUrl={currentTrack?.albumCover} blurred={!isRevealed} />
-                        {manualPlayRequired && isAudioPhase && (
-                          <button
-                            onClick={handleManualPlay}
-                            className="absolute top-[30%] flex h-20 w-20 items-center justify-center rounded-full border-2 border-line bg-paper shadow-[3px_3px_0_rgb(var(--c-shadow))] transition-transform hover:scale-110"
-                            title="Lancer la musique"
-                          >
-                            <Play className="h-10 w-10" style={{ color: accentTexte(accent) }} />
-                          </button>
-                        )}
+                        <AnalogVinyl size={320} spinning={isPlaying && !soundBlocked && needleStage === "down"} accentColor={accent} coverUrl={currentTrack?.albumCover} blurred={!isRevealed} />
                         <div className="text-center">
                           <p className="text-base font-bold uppercase tracking-[0.32em] text-[var(--muted)]">
                             {isPlaying ? "Extrait en cours" : "Réponses verrouillées"}
@@ -1058,32 +1117,18 @@ export function MultiplayerGameClient({
                           >
                             <AnalogVinyl
                               size={isLargeUI ? 140 : 100}
-                              spinning={isPlaying && !manualPlayRequired && needleStage === "down"}
+                              spinning={isPlaying && !soundBlocked && needleStage === "down"}
                               accentColor={accent}
                               coverUrl={currentTrack?.albumCover}
                               blurred={!isRevealed}
                             />
                           </motion.div>
-                          {manualPlayRequired && isAudioPhase && (
-                            <button
-                              onClick={handleManualPlay}
-                              className="absolute left-[50px] top-1/2 -translate-x-1/2 -translate-y-1/2 flex h-12 w-12 items-center justify-center rounded-full border-2 border-line bg-paper shadow-[2px_2px_0_rgb(var(--c-shadow))] transition-transform hover:scale-110"
-                              title="Lancer la musique"
-                            >
-                              <Play className="h-6 w-6" style={{ color: accentTexte(accent) }} />
-                            </button>
-                          )}
                           <div className="flex flex-1 flex-col gap-2">
                             <div className="flex items-center gap-2 text-sm text-[var(--muted)]">
-                              {isAudioPhase && !manualPlayRequired ? (
+                              {isAudioPhase ? (
                                 <>
-                                  <WaveformBars active={true} />
+                                  <WaveformBars active={!soundBlocked} />
                                   <span>Extrait en cours</span>
-                                </>
-                              ) : manualPlayRequired && isAudioPhase ? (
-                                <>
-                                  <Play className="h-3 w-3" style={{ color: accentTexte(accent) }} />
-                                  <span>Cliquer pour lancer</span>
                                 </>
                               ) : isLocked ? (
                                 <>

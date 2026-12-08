@@ -133,7 +133,7 @@ async function tableCheck(browser, seed, out) {
     const screenAudio = judgeAudio(await p.evaluate(() => window.__probe.samples), windows, { expectSound: true, continuesAfterReveal: true })
     const phoneAudio = judgeAudio(await phone.page.evaluate(() => window.__probe.samples), windows, { expectSound: false })
     problems.push(...screenAudio.problems.map(x => `ecran central, ${x}`), ...phoneAudio.problems.map(x => `telephone, ${x}`))
-    notes.push(`niveau de l'ecran central : ${screenAudio.levelDb ?? "?"} dB par rapport au fichier (curseur a 35 % par defaut sur ordinateur)`)
+    notes.push(`niveau de l'ecran central : ${screenAudio.levelDb ?? "?"} dB par rapport au fichier (curseur a 100 % par defaut autour d'une table, T57)`)
     const probeErr = await p.evaluate(() => window.__probe.errors)
     if (probeErr.length) problems.push(`sonde : ${probeErr[0]}`)
 

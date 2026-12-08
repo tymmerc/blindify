@@ -1,7 +1,7 @@
 /**
  * T35 : un extrait qui ne joue pas (lien Deezer expire, 403). Le jeu demande
  * un lien neuf au serveur, une seule fois par manche, au lieu d'afficher tout
- * de suite le petit bouton play qui rejouait le lien mort. Mode « autour
+ * de suite de quoi relancer le lien mort. Mode « autour
  * d'une table » (soiree du 12/11) : l'ecran de l'hote diffuse le son.
  */
 import { act, render, screen } from "@testing-library/react"
@@ -71,7 +71,8 @@ describe("T35 : extrait illisible en pleine partie", () => {
     const { rerender } = render(<MultiplayerGameClient {...props} state={guessing(18, "https://cdnt-preview.dzcdn.net/mort.mp3", now)} />)
     await act(async () => { await Promise.resolve() })
     expect(onPreviewBroken).toHaveBeenCalledWith(18)
-    expect(screen.queryByTitle("Lancer la musique")).toBeNull()
+    // Pas de calque tout de suite pour un lien mort : le lien neuf d'abord (T57).
+    expect(screen.queryByTestId("sound-unlock")).toBeNull()
 
     // Le watchdog relance, ca rate encore : pas de seconde demande pour la manche.
     await act(async () => { await vi.advanceTimersByTimeAsync(5_100) })
@@ -84,14 +85,14 @@ describe("T35 : extrait illisible en pleine partie", () => {
     expect(audio.play).toHaveBeenLastCalledWith(expect.objectContaining({ src: "https://cdnt-preview.dzcdn.net/neuf.mp3" }))
   })
 
-  it("lecture auto bloquee par le navigateur : bouton play, pas de demande de lien", async () => {
+  it("lecture auto bloquee par le navigateur : le calque, pas de demande de lien", async () => {
     audio.play.mockRejectedValue(Object.assign(new Error("blocked"), { name: "NotAllowedError" }))
     const onPreviewBroken = vi.fn()
     const now = Date.now()
     render(<MultiplayerGameClient user={user} serverNow={now} onAnswer={vi.fn()} mode="event" onPreviewBroken={onPreviewBroken} state={guessing(3, "https://cdnt-preview.dzcdn.net/ok.mp3", now)} />)
     await act(async () => { await Promise.resolve() })
     expect(onPreviewBroken).not.toHaveBeenCalled()
-    expect(screen.getAllByTitle("Lancer la musique").length).toBeGreaterThan(0)
+    expect(screen.getByTestId("sound-unlock")).toBeTruthy()
   })
 })
 
