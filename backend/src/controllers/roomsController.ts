@@ -808,6 +808,25 @@ export const roomsController = {
       return;
     }
 
+    if (hostPlays !== null) {
+      // Sous le verrou du lancement : un « Je joue aussi » pendant un lancement
+      // (autre onglet) changerait la base apres que la partie a lu host_plays.
+      // Le statut ne passe a in_progress qu'apres le tirage : on le reverifie ici.
+      let changed = 0;
+      const ran = await withStartLock(code, async () => {
+        const result = await pool.query(
+          `UPDATE multiplayer_rooms SET host_plays=$1 WHERE id=$2 AND status='waiting'`,
+          [hostPlays, room.id]
+        );
+        changed = result.rowCount ?? 0;
+      });
+      if (!ran || changed === 0) {
+        fail(res, "room_locked", "La partie est en train de se lancer.", 409);
+        return;
+      }
+      // Les telephones deja dans la salle relisent la salle : leur texte d'attente suit.
+      io.to(code).emit("player-joined", { userId: context.user.id, username: context.user.username, roomCode: code });
+    }
     if (questionCount !== null) {
       await pool.query(`UPDATE multiplayer_rooms SET question_count=$1 WHERE id=$2`, [questionCount, room.id]);
     }
@@ -817,11 +836,6 @@ export const roomsController = {
     if (guessMode !== null) {
       // Le defaut reste NULL en base : une salle d'avant T55 et une salle reglee sur « les deux » se lisent pareil.
       await pool.query(`UPDATE multiplayer_rooms SET guess_mode=$1 WHERE id=$2`, [guessMode === "both" ? null : guessMode, room.id]);
-    }
-    if (hostPlays !== null) {
-      await pool.query(`UPDATE multiplayer_rooms SET host_plays=$1 WHERE id=$2`, [hostPlays, room.id]);
-      // Les telephones deja dans la salle relisent la salle : leur texte d'attente suit.
-      io.to(code).emit("player-joined", { userId: context.user.id, username: context.user.username, roomCode: code });
     }
     ok(res, { questionCount, roundSeconds, guessMode, ...(hostPlays !== null ? { hostPlays } : {}) });
   },

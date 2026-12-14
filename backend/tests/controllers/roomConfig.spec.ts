@@ -2,8 +2,10 @@
 // faux. « On devine » (T55) : l'hote seul, salle en attente, et seulement
 // l'une des trois valeurs.
 
+// Le verrou du lancement (withStartLock) prend une connexion dediee.
+const mockLockQuery = jest.fn();
 jest.mock("../../src/config/db", () => ({
-  pool: { query: jest.fn() },
+  pool: { query: jest.fn(), connect: jest.fn(async () => ({ query: mockLockQuery, release: jest.fn() })) },
 }));
 jest.mock("../../src/utils/session", () => ({
   getSessionContext: jest.fn(),
@@ -42,7 +44,7 @@ function mockRes(): MockRes {
 function roomIs(status: string, hostUserId = HOST, mode = "friends") {
   mockQuery
     .mockResolvedValueOnce({ rows: [{ id: 41, host_user_id: hostUserId, status, mode }] })
-    .mockResolvedValue({ rows: [] });
+    .mockResolvedValue({ rows: [], rowCount: 1 });
 }
 
 const updates = () => mockQuery.mock.calls.filter(([sql]) => /^UPDATE multiplayer_rooms/.test(sql));
@@ -51,6 +53,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockQuery.mockReset();
   mockGetSessionContext.mockResolvedValue({ user: { id: HOST, provider: "guest", username: "Lea" } });
+  mockLockQuery.mockReset();
+  mockLockQuery.mockResolvedValue({ rows: [{ locked: true }] });
 });
 
 describe("roomsController.updateConfig : « On devine »", () => {
@@ -117,7 +121,12 @@ describe("roomsController.updateConfig : l'hote passe joueur (T58)", () => {
     await roomsController.updateConfig(mockReq({ hostPlays: true }), res);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json.mock.calls[0][0].data).toEqual({ questionCount: null, roundSeconds: null, guessMode: null, hostPlays: true });
-    expect(updates()).toEqual([["UPDATE multiplayer_rooms SET host_plays=$1 WHERE id=$2", [true, 41]]]);
+    expect(updates()).toEqual([["UPDATE multiplayer_rooms SET host_plays=$1 WHERE id=$2 AND status='waiting'", [true, 41]]]);
+    // Sous le verrou du lancement, rendu ensuite.
+    expect(mockLockQuery.mock.calls.map(([sql]) => sql)).toEqual([
+      "SELECT pg_try_advisory_lock($1, hashtext($2)) AS locked",
+      "SELECT pg_advisory_unlock($1, hashtext($2))",
+    ]);
     // Les telephones deja dans la salle relisent la salle (texte d'attente).
     expect(mockEmit).toHaveBeenCalledWith("player-joined", { userId: HOST, username: "Lea", roomCode: "ABC123" });
   });
@@ -156,5 +165,26 @@ describe("roomsController.updateConfig : l'hote passe joueur (T58)", () => {
     await roomsController.updateConfig(mockReq({ hostPlays: true }), res2);
     expect(res2.status).toHaveBeenCalledWith(409);
     expect(updates()).toEqual([]);
+  });
+
+  it("pendant un lancement (verrou pris) : 409, rien d'ecrit, aucun telephone prevenu", async () => {
+    roomIs("waiting", HOST, "event");
+    mockLockQuery.mockResolvedValueOnce({ rows: [{ locked: false }] });
+    const res = mockRes();
+    await roomsController.updateConfig(mockReq({ hostPlays: true }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json.mock.calls[0][0].error.code).toBe("room_locked");
+    expect(updates()).toEqual([]);
+    expect(mockEmit).not.toHaveBeenCalled();
+  });
+
+  it("la partie est partie entre la lecture et le verrou : aucune ligne changee, 409", async () => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ id: 41, host_user_id: HOST, status: "waiting", mode: "event" }] })
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    const res = mockRes();
+    await roomsController.updateConfig(mockReq({ hostPlays: true }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(mockEmit).not.toHaveBeenCalled();
   });
 });

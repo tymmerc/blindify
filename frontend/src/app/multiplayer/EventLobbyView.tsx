@@ -71,7 +71,9 @@ export function JoinInOffer({ onJoinIn }: { onJoinIn: () => Promise<void> | void
 /** Sous « Lancer », chez l'hote : ce qui manque, ou qui fait quoi (T58). */
 export function hostHint(answering: number, presenter: boolean): string {
   if (answering < MIN_ANSWERING) {
-    return presenter && answering === 1
+    // L'hote qui joue compte deja pour un : il lui manque un autre joueur.
+    if (!presenter) return "Il faut au moins un autre joueur pour lancer."
+    return answering === 1
       ? "Il faut 2 joueurs sur leur téléphone pour lancer, ou que tu joues aussi."
       : `Il faut au moins ${MIN_ANSWERING} joueurs sur leur téléphone pour lancer.`
   }

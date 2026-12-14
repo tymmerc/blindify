@@ -16,7 +16,9 @@ describe("autour d'une table a deux (T58)", () => {
 
   it("l'hote qui joue aussi : son appareil diffuse, il repond ici", () => {
     expect(hostHint(2, false)).toBe("Ton appareil diffuse la musique : pose-le au milieu de la table. Tu réponds ici, les autres sur leur téléphone.")
-    expect(hostHint(1, false)).toMatch(/^Il faut au moins 2 joueurs/)
+    // Seul a jouer : il lui manque un autre joueur, pas « 2 joueurs sur leur telephone ».
+    expect(hostHint(1, false)).toBe("Il faut au moins un autre joueur pour lancer.")
+    expect(hostHint(0, false)).toBe("Il faut au moins un autre joueur pour lancer.")
   })
 
   it("le bouton « Je joue aussi » appelle le passage en joueur, une seule fois a la fois", async () => {
