@@ -800,6 +800,8 @@ export function ModeLobbyView({ mode, modeConfig, intent, initialJoinCode, autoj
           try {
             const updated = await api.roomDetails(payload.roomCode)
             setParticipants(updated.participants)
+            // L'hote qui presentait peut passer joueur (T58) : seul ce champ suit.
+            setRoom(cur => (cur && cur.room_code === updated.room.room_code ? { ...cur, host_plays: updated.room.host_plays } : cur))
           } catch (err) {
             console.error("sync_participants_after_join_failed", err)
           }

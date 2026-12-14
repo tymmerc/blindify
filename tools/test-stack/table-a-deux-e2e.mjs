@@ -106,11 +106,12 @@ async function scenario(browser, { id, label, hostDevice, choice, fallback }) {
     const enabled = await launch.isEnabled().catch(() => false)
     const hint = (await text(hp)).match(/Il faut au moins[^\n]*|Cet écran diffuse[^\n]*|Ce téléphone[^\n]*|Tu joues[^\n]*/)?.[0]
     note(`bouton « Lancer la partie » ${enabled ? "actif" : "grise"}${hint ? `, sous le bouton : « ${hint} »` : ""}`)
-    note(`l'ami lit : « ${(await text(fp)).match(/L'hôte[^\n]*/)?.[0] ?? "?"} »`)
+    note(`l'ami lit : « ${(await text(fp)).match(/L'hôte[^\n]*|La musique[^\n]*/)?.[0] ?? "?"} »`)
 
     // Apres T58 : l'hote qui presente avec un seul ami se voit proposer de jouer aussi.
     const offer = hp.getByTestId("lobby-a-deux")
     let joinedIn = false
+    let friendAfter = null
     if (await offer.isVisible().catch(() => false)) {
       note(`proposition a l'hote : « ${(await offer.textContent())?.trim()} »`)
       await shot(hp, "4b-hote-proposition", true)
@@ -120,7 +121,8 @@ async function scenario(browser, { id, label, hostDevice, choice, fallback }) {
       if (!joinedIn) bad(`${id} : « Je joue aussi » ne debloque pas le lancement`)
       await shot(hp, "4c-hote-joue-aussi", true)
       await sleep(5000) // la salle de l'ami est relue toutes les 4 s
-      note(`l'ami lit ensuite : « ${(await text(fp)).match(/L'hôte[^\n]*|La musique[^\n]*/)?.[0] ?? "?"} »`)
+      friendAfter = (await text(fp)).match(/L'hôte[^\n]*|La musique[^\n]*/)?.[0] ?? "?"
+      note(`l'ami lit ensuite : « ${friendAfter} »`)
       await shot(fp, "4d-ami-salle-apres", true)
     }
     await launch.click({ timeout: 5000 }).catch(() => {})
@@ -172,7 +174,7 @@ async function scenario(browser, { id, label, hostDevice, choice, fallback }) {
     await sleep(1000)
     await shot(hp, "9-hote-manche2")
     await shot(fp, "9-ami-manche2")
-    return { id, started: true, hostPlays: hostPlays || joinedIn, joinedIn, friendIntro, hostField, friendField, hostHeard: Boolean(hostHeard), friendHeard: Boolean(friendHeard) }
+    return { id, started: true, hostPlays: hostPlays || joinedIn, joinedIn, friendAfter, friendIntro, hostField, friendField, hostHeard: Boolean(hostHeard), friendHeard: Boolean(friendHeard) }
   } catch (e) {
     bad(`${id} : arret ${e.message.split("\n")[0]}`)
     await shot(host.page, "erreur-hote", true)
@@ -202,6 +204,7 @@ try {
     for (const r of results.filter(x => x.started && x.hostPlays)) {
       if (/grand écran/.test(r.friendIntro ?? "")) bad(`${r.id} : l'hote joue, mais le telephone de l'ami parle du grand ecran`)
       if (!r.hostHeard) bad(`${r.id} : pas de son chez l'hote qui joue`)
+      if (r.joinedIn && !/téléphone de l'hôte/.test(r.friendAfter ?? "")) bad(`${r.id} : l'hote est passe joueur, la salle d'attente de l'ami parle encore de l'ecran central`)
     }
   }
 } finally {

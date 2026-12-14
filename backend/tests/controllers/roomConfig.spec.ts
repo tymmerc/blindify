@@ -11,8 +11,9 @@ jest.mock("../../src/utils/session", () => ({
 jest.mock("../../src/utils/logger", () => ({
   logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
 }));
+const mockEmit = jest.fn();
 jest.mock("../../src/socket", () => ({
-  io: { to: jest.fn(() => ({ emit: jest.fn() })) },
+  io: { to: jest.fn(() => ({ emit: mockEmit })) },
 }));
 
 import type { Request, Response } from "express";
@@ -117,6 +118,8 @@ describe("roomsController.updateConfig : l'hote passe joueur (T58)", () => {
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json.mock.calls[0][0].data).toEqual({ questionCount: null, roundSeconds: null, guessMode: null, hostPlays: true });
     expect(updates()).toEqual([["UPDATE multiplayer_rooms SET host_plays=$1 WHERE id=$2", [true, 41]]]);
+    // Les telephones deja dans la salle relisent la salle (texte d'attente).
+    expect(mockEmit).toHaveBeenCalledWith("player-joined", { userId: HOST, username: "Lea", roomCode: "ABC123" });
   });
 
   it("refuse hors d'une partie autour d'une table", async () => {

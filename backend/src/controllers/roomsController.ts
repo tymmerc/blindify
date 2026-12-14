@@ -820,6 +820,8 @@ export const roomsController = {
     }
     if (hostPlays !== null) {
       await pool.query(`UPDATE multiplayer_rooms SET host_plays=$1 WHERE id=$2`, [hostPlays, room.id]);
+      // Les telephones deja dans la salle relisent la salle : leur texte d'attente suit.
+      io.to(code).emit("player-joined", { userId: context.user.id, username: context.user.username, roomCode: code });
     }
     ok(res, { questionCount, roundSeconds, guessMode, ...(hostPlays !== null ? { hostPlays } : {}) });
   },
