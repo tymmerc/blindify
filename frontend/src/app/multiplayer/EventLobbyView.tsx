@@ -211,7 +211,7 @@ function Music({ refresh, onImported, intro, fill = false }: { refresh: number; 
 }
 
 /** En attendant : le chat et pierre-feuille-ciseaux dans la bulle flottante. */
-function Dock({ props, raised, placeholder, emptyLabel }: { props: LobbyRendererProps; raised: boolean; placeholder?: string; emptyLabel?: string }) {
+function Dock({ props, raised, placeholder, emptyLabel }: { props: LobbyRendererProps; raised: boolean | "high"; placeholder?: string; emptyLabel?: string }) {
   if (!props.onSendChat) return null
   return (
     <LobbyDock
@@ -284,6 +284,7 @@ function EventHostLobby(props: LobbyRendererProps) {
   const n = props.participants.length
   const presenter = props.room?.host_plays !== true
   const hint = hostHint(n, presenter)
+  const offerJoinIn = presenter && n === 1 && Boolean(props.onHostJoinsIn)
 
   return (
     // Ossature (30/09) : l'affiche en banniere pleine largeur (ce que la table
@@ -339,7 +340,7 @@ function EventHostLobby(props: LobbyRendererProps) {
             <SoundTip hostPlays={!presenter} />
           </div>
           <LaunchDock>
-            {presenter && n === 1 && props.onHostJoinsIn ? <JoinInOffer onJoinIn={props.onHostJoinsIn} /> : null}
+            {offerJoinIn && props.onHostJoinsIn ? <JoinInOffer onJoinIn={props.onHostJoinsIn} /> : null}
             <LaunchButton
               onStart={props.onStart}
               // Le serveur refuse sous 2 joueurs qui repondent : pas de bouton actif qui ne mene a rien.
@@ -365,7 +366,8 @@ function EventHostLobby(props: LobbyRendererProps) {
       </div>
 
       {/* 4. EN ATTENDANT : le chat et pierre-feuille-ciseaux dans la bulle */}
-      <Dock props={props} raised emptyLabel="Le canal est ouvert. Les joueurs peuvent chambrer depuis leur téléphone." />
+      {/* La bulle monte d'un cran quand « Je joue aussi » s'ajoute a la barre du bas (T58). */}
+      <Dock props={props} raised={offerJoinIn ? "high" : true} emptyLabel="Le canal est ouvert. Les joueurs peuvent chambrer depuis leur téléphone." />
     </div>
   )
 }
