@@ -17,6 +17,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: "https://blindz.app/blind-test-soiree/", lastModified: new Date("2026-10-05"), changeFrequency: "monthly", priority: 0.8 },
     // Pages par occasion (05/10/2026). La liste des guides est dans lib/guides ;
     // un test verifie que chacun est ici.
+    // Noel (T60) : page de saison, gardee d'une annee sur l'autre.
+    { url: "https://blindz.app/blind-test-noel/", lastModified: new Date("2026-12-14"), changeFrequency: "monthly", priority: 0.8 },
     { url: "https://blindz.app/blind-test-anniversaire/", lastModified: new Date("2026-10-05"), changeFrequency: "monthly", priority: 0.8 },
     { url: "https://blindz.app/blind-test-evjf-evg/", lastModified: new Date("2026-10-05"), changeFrequency: "monthly", priority: 0.8 },
     { url: "https://blindz.app/blind-test-tv/", lastModified: new Date("2026-10-05"), changeFrequency: "monthly", priority: 0.8 },
