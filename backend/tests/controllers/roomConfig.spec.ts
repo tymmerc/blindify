@@ -38,9 +38,9 @@ function mockRes(): MockRes {
   return res as unknown as MockRes;
 }
 
-function roomIs(status: string, hostUserId = HOST) {
+function roomIs(status: string, hostUserId = HOST, mode = "friends") {
   mockQuery
-    .mockResolvedValueOnce({ rows: [{ id: 41, host_user_id: hostUserId, status }] })
+    .mockResolvedValueOnce({ rows: [{ id: 41, host_user_id: hostUserId, status, mode }] })
     .mockResolvedValue({ rows: [] });
 }
 
@@ -104,5 +104,54 @@ describe("roomsController.updateConfig : « On devine »", () => {
     await roomsController.updateConfig(mockReq({ roundSeconds: 20 }), res);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(updates()).toEqual([["UPDATE multiplayer_rooms SET round_duration_ms=$1 WHERE id=$2", [20_000, 41]]]);
+  });
+});
+
+// T58 : autour d'une table, l'hote qui presente avec un seul joueur en face ne
+// peut pas lancer (2 joueurs qui repondent au minimum). Il passe joueur d'un clic.
+describe("roomsController.updateConfig : l'hote passe joueur (T58)", () => {
+  it("autour d'une table, l'hote presentateur devient joueur, en requete parametree", async () => {
+    roomIs("waiting", HOST, "event");
+    const res = mockRes();
+    await roomsController.updateConfig(mockReq({ hostPlays: true }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0].data).toEqual({ questionCount: null, roundSeconds: null, guessMode: null, hostPlays: true });
+    expect(updates()).toEqual([["UPDATE multiplayer_rooms SET host_plays=$1 WHERE id=$2", [true, 41]]]);
+  });
+
+  it("refuse hors d'une partie autour d'une table", async () => {
+    for (const mode of ["friends", "streamer"]) {
+      mockQuery.mockReset();
+      roomIs("waiting", HOST, mode);
+      const res = mockRes();
+      await roomsController.updateConfig(mockReq({ hostPlays: true }), res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json.mock.calls[0][0].error.code).toBe("invalid_config");
+      expect(updates()).toEqual([]);
+    }
+  });
+
+  it("refuse autre chose qu'un booleen, sans rien ecrire", async () => {
+    for (const hostPlays of ["true", 1, null, {}]) {
+      mockQuery.mockReset();
+      roomIs("waiting", HOST, "event");
+      const res = mockRes();
+      await roomsController.updateConfig(mockReq({ hostPlays, roundSeconds: 20 }), res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(updates()).toEqual([]);
+    }
+  });
+
+  it("refuse un joueur qui n'est pas l'hote, et une partie lancee", async () => {
+    roomIs("waiting", 99, "event");
+    const res = mockRes();
+    await roomsController.updateConfig(mockReq({ hostPlays: true }), res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    mockQuery.mockReset();
+    roomIs("in_progress", HOST, "event");
+    const res2 = mockRes();
+    await roomsController.updateConfig(mockReq({ hostPlays: true }), res2);
+    expect(res2.status).toHaveBeenCalledWith(409);
+    expect(updates()).toEqual([]);
   });
 });

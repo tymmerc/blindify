@@ -108,14 +108,29 @@ async function scenario(browser, { id, label, hostDevice, choice, fallback }) {
     note(`bouton « Lancer la partie » ${enabled ? "actif" : "grise"}${hint ? `, sous le bouton : « ${hint} »` : ""}`)
     note(`l'ami lit : « ${(await text(fp)).match(/L'hôte[^\n]*/)?.[0] ?? "?"} »`)
 
+    // Apres T58 : l'hote qui presente avec un seul ami se voit proposer de jouer aussi.
+    const offer = hp.getByTestId("lobby-a-deux")
+    let joinedIn = false
+    if (await offer.isVisible().catch(() => false)) {
+      note(`proposition a l'hote : « ${(await offer.textContent())?.trim()} »`)
+      await shot(hp, "4b-hote-proposition", true)
+      await offer.getByRole("button", { name: "Je joue aussi" }).click()
+      joinedIn = await until(async () => (await launch.isEnabled().catch(() => false)) && !(await offer.isVisible().catch(() => false)), 8000)
+      note(joinedIn ? "l'hote passe joueur, « Lancer la partie » devient actif" : "l'hote clique « Je joue aussi », rien ne change")
+      if (!joinedIn) bad(`${id} : « Je joue aussi » ne debloque pas le lancement`)
+      await shot(hp, "4c-hote-joue-aussi", true)
+      await sleep(5000) // la salle de l'ami est relue toutes les 4 s
+      note(`l'ami lit ensuite : « ${(await text(fp)).match(/L'hôte[^\n]*|La musique[^\n]*/)?.[0] ?? "?"} »`)
+      await shot(fp, "4d-ami-salle-apres", true)
+    }
     await launch.click({ timeout: 5000 }).catch(() => {})
-    const started = await until(async () => /manche|extrait|la musique va sortir|la musique sort/i.test(await text(fp)), 8000)
+    const started = await until(async () => (await counting(fp)) || (await sees(fp)) || (await fp.getByTestId("explication-table").isVisible().catch(() => false)), 8000)
     if (!started) {
       const refus = (await text(hp)).match(/Il faut au moins[^\n]*/)?.[0] ?? "rien"
       note(`la partie ne se lance pas ; l'hote lit : « ${refus} » ; l'ami attend, sans rien savoir`)
       await shot(hp, "5-hote-lancement-refuse", true)
       await shot(fp, "5-ami-attend", true)
-      return { id, started: false, hostPlays, fallback }
+      return { id, started: false, hostPlays, offered: joinedIn, fallback }
     }
 
     // L'intro (1re manche de la salle) puis la manche 1.
@@ -123,7 +138,8 @@ async function scenario(browser, { id, label, hostDevice, choice, fallback }) {
     await shot(hp, "5-hote-intro")
     await shot(fp, "5-ami-intro")
     note(`intro hote : « ${(await text(hp)).match(/La musique[^\n]*/)?.[0] ?? "?"} »`)
-    note(`intro ami : « ${(await text(fp)).match(/La musique[^\n]*/)?.[0] ?? "?"} »`)
+    const friendIntro = (await text(fp)).match(/La musique[^\n]*/)?.[0] ?? "?"
+    note(`intro ami : « ${friendIntro} »`)
     if (!(await until(() => roundLive(hp, fp), 40000))) bad(`${id} : le 3-2-1 de la manche 1 ne finit pas`)
     const t1 = Date.now()
     await sleep(1500)
@@ -156,7 +172,7 @@ async function scenario(browser, { id, label, hostDevice, choice, fallback }) {
     await sleep(1000)
     await shot(hp, "9-hote-manche2")
     await shot(fp, "9-ami-manche2")
-    return { id, started: true, hostPlays, hostField, friendField, hostHeard: Boolean(hostHeard), friendHeard: Boolean(friendHeard) }
+    return { id, started: true, hostPlays: hostPlays || joinedIn, joinedIn, friendIntro, hostField, friendField, hostHeard: Boolean(hostHeard), friendHeard: Boolean(friendHeard) }
   } catch (e) {
     bad(`${id} : arret ${e.message.split("\n")[0]}`)
     await shot(host.page, "erreur-hote", true)
@@ -182,6 +198,11 @@ try {
     // avec un seul ami ne doit plus tomber sur une partie qu'on ne peut pas lancer.
     if (!a.started) bad("a : hote sur telephone + un ami, la partie ne se lance toujours pas")
     if (a.started && !a.hostField) bad("a : hote sur telephone, il n'a pas de champ de reponse")
+    if (!c1.started) bad("c1 : hote sur ordinateur + un ami, la partie ne se lance toujours pas")
+    for (const r of results.filter(x => x.started && x.hostPlays)) {
+      if (/grand écran/.test(r.friendIntro ?? "")) bad(`${r.id} : l'hote joue, mais le telephone de l'ami parle du grand ecran`)
+      if (!r.hostHeard) bad(`${r.id} : pas de son chez l'hote qui joue`)
+    }
   }
 } finally {
   await browser.close()

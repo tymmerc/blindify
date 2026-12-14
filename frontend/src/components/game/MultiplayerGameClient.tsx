@@ -743,7 +743,7 @@ export function MultiplayerGameClient({
   const hostResume = isHost && Boolean(onPauseToggle)
   const showPresent = Boolean(idleText) && canSayPresent && !hostResume
   // Personne n'a repondu : on dit quoi faire, selon l'appareil qu'on tient.
-  const silentViewer = mode !== "event" ? "own" : isEventPresenter ? "screen" : isHost ? "hostPlays" : "phone"
+  const silentViewer = mode !== "event" ? "own" : isEventPresenter ? "screen" : isHost ? "hostPlays" : hostPlays ? "phoneHostPlays" : "phone"
   const silent = silentPauseText(state?.idle, serverNow, silentViewer, hostResume ? SILENT_RESUME_ACTION : showPresent ? IDLE_PRESENT_ACTION : null)
   const pauseOverlay = isPaused ? (
     <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4 px-6 text-center sm:px-8" style={{ background: "rgb(var(--c-ink-block) / .92)" }}>
@@ -864,7 +864,7 @@ export function MultiplayerGameClient({
       startAt={state.phase === "GUESSING" ? state.timing?.startAt : null}
       now={clock}
       large={isEventPresenter}
-      intro={mode === "event" && state.tableIntro ? tableIntro(isEventPresenter ? "presenter" : isHost ? "hostPlays" : "phone") : null}
+      intro={mode === "event" && state.tableIntro ? tableIntro(isEventPresenter ? "presenter" : isHost ? "hostPlays" : hostPlays ? "phoneHostPlays" : "phone") : null}
     />
   ) : null
 
