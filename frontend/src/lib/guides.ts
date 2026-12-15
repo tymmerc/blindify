@@ -10,6 +10,7 @@ export const GUIDES: readonly Guide[] = [
   { href: "/blind-test-deezer/", label: "Blind test avec Deezer" },
   { href: "/blind-test-soiree/", label: "Blind test en soirée" },
   { href: "/blind-test-noel/", label: "Blind test de Noël" },
+  { href: "/blind-test-en-famille/", label: "Blind test en famille" },
   { href: "/blind-test-anniversaire/", label: "Blind test d'anniversaire" },
   { href: "/blind-test-evjf-evg/", label: "Blind test EVJF et EVG" },
   { href: "/blind-test-tv/", label: "Blind test sur la télé" },
