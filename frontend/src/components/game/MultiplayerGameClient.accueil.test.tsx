@@ -72,6 +72,14 @@ describe("explication avant la 1re manche", () => {
     expect(screen.queryByRole("button", { name: /commencer|lancer|ok/i })).toBeNull()
   })
 
+  it("sur le telephone d'un joueur quand l'hote joue aussi : pas de grand ecran (T58)", () => {
+    const now = Date.now()
+    render(<MultiplayerGameClient user={joueur} state={game("event", now, { hostPlays: true })} serverNow={now} onAnswer={vi.fn()} mode="event" />)
+    const intro = screen.getByTestId("explication-table").textContent
+    expect(intro).toContain("La musique sort du téléphone de l'hôte.")
+    expect(intro).not.toContain("grand écran")
+  })
+
   it("sur l'ecran de l'hote qui presente", () => {
     const now = Date.now()
     render(<MultiplayerGameClient user={hote} state={game("event", now)} serverNow={now} onAnswer={vi.fn()} mode="event" />)

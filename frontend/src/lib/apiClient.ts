@@ -344,9 +344,9 @@ export const clientApi = {
   },
   async updateRoomConfig(
     code: string,
-    payload: { questionCount?: number; roundSeconds?: number; guessMode?: GuessMode }
-  ): Promise<{ questionCount: number | null; roundSeconds: number | null; guessMode?: GuessMode | null }> {
-    return request<{ questionCount: number | null; roundSeconds: number | null; guessMode?: GuessMode | null }>(`/api/rooms/${code}/config`, {
+    payload: { questionCount?: number; roundSeconds?: number; guessMode?: GuessMode; hostPlays?: boolean }
+  ): Promise<{ questionCount: number | null; roundSeconds: number | null; guessMode?: GuessMode | null; hostPlays?: boolean }> {
+    return request<{ questionCount: number | null; roundSeconds: number | null; guessMode?: GuessMode | null; hostPlays?: boolean }>(`/api/rooms/${code}/config`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

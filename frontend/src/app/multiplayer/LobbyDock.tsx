@@ -81,8 +81,9 @@ export function LobbyDock({
   players: Player[]
   rps?: LobbyRpsState
   accent: string
-  /** Sur telephone, au-dessus de la barre "Lancer" collee en bas. */
-  raised: boolean
+  /** Sur telephone, au-dessus de la barre "Lancer" collee en bas ; "high" quand
+   *  la barre porte en plus la ligne « Je joue aussi » (T58). */
+  raised: boolean | "high"
   placeholder?: string
   emptyLabel?: string
   /** Titre du panneau ouvert. */
@@ -150,7 +151,12 @@ export function LobbyDock({
     return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown) }
   }, [open, close])
 
-  const bottom = raised ? "bottom-[calc(96px+env(safe-area-inset-bottom))] lg:bottom-6" : "bottom-5 lg:bottom-6"
+  const bottom =
+    raised === "high"
+      ? "bottom-[calc(176px+env(safe-area-inset-bottom))] lg:bottom-6"
+      : raised
+        ? "bottom-[calc(96px+env(safe-area-inset-bottom))] lg:bottom-6"
+        : "bottom-5 lg:bottom-6"
   const badge = rpsCalls ? "!" : unread > 0 ? (unread > 9 ? "9+" : String(unread)) : null
   const bubbleLabel = [
     rps ? "Chat et pierre-feuille-ciseaux" : "Chat",

@@ -53,6 +53,8 @@ export type LobbyRendererProps = {
   setJoinCode: (value: string) => void
   joining: boolean
   onHost: (hostPlays?: boolean) => void
+  /** Autour d'une table (T58) : l'hote qui presente passe joueur, dans la meme salle. */
+  onHostJoinsIn?: () => Promise<void> | void
   onJoinSubmit: (event: React.FormEvent<HTMLFormElement>) => void
   participants: MultiplayerParticipant[]
   scores: Record<number, { username: string | null; score: number; accuracy: number }>

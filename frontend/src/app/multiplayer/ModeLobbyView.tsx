@@ -47,7 +47,7 @@ import { useLateArrivals } from "./hooks/useLateArrivals"
 import { useStreamerFeed } from "./hooks/useStreamerFeed"
 import { ExpiredRoomView } from "./ExpiredRoomView"
 import { lobbyAddress } from "@/lib/roomAddress"
-import { findHostedRoom, forgetHostedRoom, rememberHostedRoom, type HostedRoom } from "@/lib/hostedRooms"
+import { findHostedRoom, forgetHostedRoom, rememberHostedRoom, updateHostedRoom, type HostedRoom } from "@/lib/hostedRooms"
 
 // Entree dans un salon : un essai sans reponse au bout de 8 s est abandonne et
 // relance, trois essais en tout. Rejouer le join est sans risque (le backend
@@ -800,6 +800,8 @@ export function ModeLobbyView({ mode, modeConfig, intent, initialJoinCode, autoj
           try {
             const updated = await api.roomDetails(payload.roomCode)
             setParticipants(updated.participants)
+            // L'hote qui presentait peut passer joueur (T58) : seul ce champ suit.
+            setRoom(cur => (cur && cur.room_code === updated.room.room_code ? { ...cur, host_plays: updated.room.host_plays } : cur))
           } catch (err) {
             console.error("sync_participants_after_join_failed", err)
           }
@@ -1043,6 +1045,21 @@ export function ModeLobbyView({ mode, modeConfig, intent, initialJoinCode, autoj
     },
     [ensureSocket, userPayload, refreshParticipants, resolveViewFromState, viewToLobbyAction, tracks.length, gameState, room?.host_user_id, showNotice]
   )
+
+  // Autour d'une table a deux (T58) : l'hote qui presente n'a qu'un joueur en
+  // face, le serveur refuse de lancer. Il passe joueur sans recreer la salle.
+  const handleHostJoinsIn = useCallback(async () => {
+    if (!room || !isHost || mode !== "event" || room.host_plays === true) return
+    try {
+      setError(null)
+      await api.updateRoomConfig(room.room_code, { hostPlays: true })
+      updateHostedRoom(room.room_code, { hostPlays: true })
+      setRoom(current => (current && current.room_code === room.room_code ? { ...current, host_plays: true } : current))
+    } catch (err) {
+      console.error("host_joins_in_failed", err)
+      setError(err instanceof ApiError && err.message ? err.message : "Impossible de changer de rôle. Réessaie.")
+    }
+  }, [room, isHost, mode])
 
   const handleCreateRoom = useCallback(
     async (hostPlays?: boolean, preset?: Pick<HostedRoom, "questionCount" | "roundSeconds" | "guessMode">) => {
@@ -1666,6 +1683,7 @@ export function ModeLobbyView({ mode, modeConfig, intent, initialJoinCode, autoj
     setJoinCode,
     joining,
     onHost: (hostPlays?: boolean) => handleCreateRoom(hostPlays),
+    onHostJoinsIn: handleHostJoinsIn,
     onJoinSubmit: handleJoinRoom,
     room,
     participants: activeParticipants,

@@ -53,7 +53,7 @@ export function idlePauseText(idle: MultiplayerGameState["idle"], now: number): 
  * de l'hote qui joue aussi autour de la table, un telephone a la table, ou son
  * propre appareil (entre amis, Discord).
  */
-export type PauseViewer = "screen" | "hostPlays" | "phone" | "own"
+export type PauseViewer = "screen" | "hostPlays" | "phone" | "phoneHostPlays" | "own"
 
 /** Le bouton des joueurs sur l'ecran de veille. */
 export const IDLE_PRESENT_ACTION = "Je suis là"
@@ -62,6 +62,7 @@ const SILENT_HELP: Record<PauseViewer, string> = {
   screen: "Vous entendez la musique ? Chacun tape le titre ou l'artiste sur son téléphone, puis valide.",
   hostPlays: "Vous entendez la musique ? Chacun tape le titre ou l'artiste sur son téléphone, toi ici, puis valide.",
   phone: "Tu entends la musique du grand écran ? Le titre ou l'artiste, tu le tapes ici, sur ton téléphone.",
+  phoneHostPlays: "Tu entends la musique du téléphone de l'hôte ? Le titre ou l'artiste, tu le tapes ici, sur ton téléphone.",
   own: "Tu entends la musique ? Monte le son, puis tape le titre ou l'artiste et valide.",
 }
 

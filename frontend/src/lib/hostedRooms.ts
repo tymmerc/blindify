@@ -68,8 +68,8 @@ export function rememberHostedRoom(entry: Omit<HostedRoom, "savedAt" | "code"> &
   writeAll([{ ...entry, code, savedAt: now }, ...others])
 }
 
-/** Change un reglage d'une salle deja notee (manches, temps de reponse, ce qu'on devine). */
-export function updateHostedRoom(code: string, patch: Partial<Pick<HostedRoom, "questionCount" | "roundSeconds" | "guessMode">>): void {
+/** Change un reglage d'une salle deja notee (manches, temps de reponse, ce qu'on devine, l'hote qui joue). */
+export function updateHostedRoom(code: string, patch: Partial<Pick<HostedRoom, "questionCount" | "roundSeconds" | "guessMode" | "hostPlays">>): void {
   const c = normalizeCode(code)
   const all = readAll()
   const found = all.find(r => r.code === c)

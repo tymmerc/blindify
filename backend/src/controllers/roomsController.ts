@@ -755,7 +755,8 @@ export const roomsController = {
     });
   },
 
-  // Config de partie reglable par l'hote depuis le lobby (manches, duree de round, ce qu'on devine).
+  // Config de partie reglable par l'hote depuis le lobby (manches, duree de round, ce qu'on devine,
+  // et autour d'une table : l'hote qui presentait passe joueur, T58).
   async updateConfig(req: Request, res: Response): Promise<void> {
     const code = typeof req.params?.code === "string" ? req.params.code.toUpperCase() : "";
     if (!code) {
@@ -766,7 +767,7 @@ export const roomsController = {
     if (!context) return;
 
     const { rows } = await pool.query(
-      `SELECT id, host_user_id, status FROM multiplayer_rooms WHERE room_code=$1 LIMIT 1`,
+      `SELECT id, host_user_id, status, mode FROM multiplayer_rooms WHERE room_code=$1 LIMIT 1`,
       [code]
     );
     const room = rows[0];
@@ -794,11 +795,38 @@ export const roomsController = {
       fail(res, "invalid_config", "Ce choix n'existe pas : titre et artiste, le titre ou l'artiste.", 400);
       return;
     }
-    if (questionCount === null && roundSeconds === null && guessMode === null) {
+    // Autour d'une table a deux (T58) : l'hote qui presente n'a qu'un joueur en
+    // face, le serveur refuse de lancer. Il peut passer joueur sans recreer la salle.
+    const hostPlaysGiven = req.body?.hostPlays !== undefined;
+    const hostPlays = typeof req.body?.hostPlays === "boolean" ? req.body.hostPlays : null;
+    if (hostPlaysGiven && (hostPlays === null || room.mode !== GameMode.EVENT)) {
+      fail(res, "invalid_config", "Ce réglage n'existe que pour une partie autour d'une table.", 400);
+      return;
+    }
+    if (questionCount === null && roundSeconds === null && guessMode === null && hostPlays === null) {
       fail(res, "invalid_config", "Aucun réglage valide fourni", 400);
       return;
     }
 
+    if (hostPlays !== null) {
+      // Sous le verrou du lancement : un « Je joue aussi » pendant un lancement
+      // (autre onglet) changerait la base apres que la partie a lu host_plays.
+      // Le statut ne passe a in_progress qu'apres le tirage : on le reverifie ici.
+      let changed = 0;
+      const ran = await withStartLock(code, async () => {
+        const result = await pool.query(
+          `UPDATE multiplayer_rooms SET host_plays=$1 WHERE id=$2 AND status='waiting'`,
+          [hostPlays, room.id]
+        );
+        changed = result.rowCount ?? 0;
+      });
+      if (!ran || changed === 0) {
+        fail(res, "room_locked", "La partie est en train de se lancer.", 409);
+        return;
+      }
+      // Les telephones deja dans la salle relisent la salle : leur texte d'attente suit.
+      io.to(code).emit("player-joined", { userId: context.user.id, username: context.user.username, roomCode: code });
+    }
     if (questionCount !== null) {
       await pool.query(`UPDATE multiplayer_rooms SET question_count=$1 WHERE id=$2`, [questionCount, room.id]);
     }
@@ -809,7 +837,7 @@ export const roomsController = {
       // Le defaut reste NULL en base : une salle d'avant T55 et une salle reglee sur « les deux » se lisent pareil.
       await pool.query(`UPDATE multiplayer_rooms SET guess_mode=$1 WHERE id=$2`, [guessMode === "both" ? null : guessMode, room.id]);
     }
-    ok(res, { questionCount, roundSeconds, guessMode });
+    ok(res, { questionCount, roundSeconds, guessMode, ...(hostPlays !== null ? { hostPlays } : {}) });
   },
 
   async startGame(req: Request, res: Response): Promise<void> {

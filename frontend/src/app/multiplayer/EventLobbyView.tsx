@@ -37,6 +37,58 @@ export function SoundTip({ hostPlays }: { hostPlays: boolean }) {
   )
 }
 
+/** A deux (T58) : l'hote qui presente n'a qu'un joueur en face, et le serveur
+ *  demande 2 joueurs qui repondent. Au lieu d'un « Lancer » qui ne mene a rien,
+ *  il passe joueur d'un clic, dans la meme salle. Pose juste au-dessus de
+ *  « Lancer », dans la barre du bas sur telephone. */
+export function JoinInOffer({ onJoinIn }: { onJoinIn: () => Promise<void> | void }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <div
+      className="mb-3 flex items-center gap-3 rounded-md border-2 border-line bg-paper-deep p-2.5 text-sm text-ink"
+      data-testid="lobby-a-deux"
+    >
+      <p className="m-0 min-w-0 flex-1 leading-snug">{"Vous n'êtes que deux ? Joue aussi, tu réponds ici."}</p>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true)
+          try {
+            await onJoinIn()
+          } finally {
+            setBusy(false)
+          }
+        }}
+        className="shrink-0 rounded-md border-2 border-line bg-ink-block px-3 py-2 text-sm font-bold text-on-ink disabled:opacity-50"
+      >
+        Je joue aussi
+      </button>
+    </div>
+  )
+}
+
+/** Sous « Lancer », chez l'hote : ce qui manque, ou qui fait quoi (T58). */
+export function hostHint(answering: number, presenter: boolean): string {
+  if (answering < MIN_ANSWERING) {
+    // L'hote qui joue compte deja pour un : il lui manque un autre joueur.
+    if (!presenter) return "Il faut au moins un autre joueur pour lancer."
+    return answering === 1
+      ? "Il faut 2 joueurs sur leur téléphone pour lancer, ou que tu joues aussi."
+      : `Il faut au moins ${MIN_ANSWERING} joueurs sur leur téléphone pour lancer.`
+  }
+  return presenter
+    ? "Cet écran diffuse la musique et les scores : pose-le au milieu de la table ou branche-le sur une télé."
+    : "Ton appareil diffuse la musique : pose-le au milieu de la table. Tu réponds ici, les autres sur leur téléphone."
+}
+
+/** Le joueur, dans la salle d'attente : d'ou viendra la musique (T58). */
+export function playerLobbyText(hostPlays: boolean): string {
+  return hostPlays
+    ? "La musique sortira du téléphone de l'hôte. Garde cette page ouverte : c'est ici que tu répondras."
+    : "L'hôte lance depuis l'écran central. Garde cette page ouverte : c'est ici que tu répondras."
+}
+
 /* ─── Entree : l'hote choisit sa facon de jouer ─── */
 function Choice({
   tag,
@@ -161,7 +213,7 @@ function Music({ refresh, onImported, intro, fill = false }: { refresh: number; 
 }
 
 /** En attendant : le chat et pierre-feuille-ciseaux dans la bulle flottante. */
-function Dock({ props, raised, placeholder, emptyLabel }: { props: LobbyRendererProps; raised: boolean; placeholder?: string; emptyLabel?: string }) {
+function Dock({ props, raised, placeholder, emptyLabel }: { props: LobbyRendererProps; raised: boolean | "high"; placeholder?: string; emptyLabel?: string }) {
   if (!props.onSendChat) return null
   return (
     <LobbyDock
@@ -192,7 +244,7 @@ function EventPlayerLobby(props: LobbyRendererProps) {
         <div className="min-w-0">
           <Label dot="#f4ecdb">{"Autour d'une table"}</Label>
           <h2 className="mb-1 mt-3 font-display text-3xl font-semibold">Tu es dans la partie</h2>
-          <p className="m-0 text-sm">{"L'hôte lance depuis l'écran central. Garde cette page ouverte : c'est ici que tu répondras."}</p>
+          <p className="m-0 text-sm">{playerLobbyText(props.room?.host_plays === true)}</p>
         </div>
         <div className="min-w-0 border-t-2 border-dashed border-line/40 pt-4 md:border-l-2 md:border-t-0 md:pl-8 md:pt-0">
           <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.18em]">À table · {n}</p>
@@ -233,10 +285,8 @@ function EventHostLobby(props: LobbyRendererProps) {
   const shortUrl = `${origin.replace(/^https?:\/\//, "")}${publicPath("/jouer/")}`
   const n = props.participants.length
   const presenter = props.room?.host_plays !== true
-  const hint =
-    n < MIN_ANSWERING
-      ? `Il faut au moins ${MIN_ANSWERING} joueurs sur leur téléphone pour lancer.`
-      : "Cet écran diffuse la musique et les scores : pose-le au milieu de la table ou branche-le sur une télé."
+  const hint = hostHint(n, presenter)
+  const offerJoinIn = presenter && n === 1 && Boolean(props.onHostJoinsIn)
 
   return (
     // Ossature (30/09) : l'affiche en banniere pleine largeur (ce que la table
@@ -292,9 +342,11 @@ function EventHostLobby(props: LobbyRendererProps) {
             <SoundTip hostPlays={!presenter} />
           </div>
           <LaunchDock>
+            {offerJoinIn && props.onHostJoinsIn ? <JoinInOffer onJoinIn={props.onHostJoinsIn} /> : null}
             <LaunchButton
               onStart={props.onStart}
-              canStart={props.canStart}
+              // Le serveur refuse sous 2 joueurs qui repondent : pas de bouton actif qui ne mene a rien.
+              canStart={props.canStart && n >= MIN_ANSWERING}
               starting={props.starting}
               importing={props.importing}
               hint={hint}
@@ -316,7 +368,8 @@ function EventHostLobby(props: LobbyRendererProps) {
       </div>
 
       {/* 4. EN ATTENDANT : le chat et pierre-feuille-ciseaux dans la bulle */}
-      <Dock props={props} raised emptyLabel="Le canal est ouvert. Les joueurs peuvent chambrer depuis leur téléphone." />
+      {/* La bulle monte d'un cran quand « Je joue aussi » s'ajoute a la barre du bas (T58). */}
+      <Dock props={props} raised={offerJoinIn ? "high" : true} emptyLabel="Le canal est ouvert. Les joueurs peuvent chambrer depuis leur téléphone." />
     </div>
   )
 }

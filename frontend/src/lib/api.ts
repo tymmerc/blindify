@@ -151,7 +151,7 @@ export const api = {
   async streamerOverlay(code: string) {
     return clientApi.streamerOverlay(code)
   },
-  async updateRoomConfig(code: string, payload: { questionCount?: number; roundSeconds?: number; guessMode?: GuessMode }) {
+  async updateRoomConfig(code: string, payload: { questionCount?: number; roundSeconds?: number; guessMode?: GuessMode; hostPlays?: boolean }) {
     return clientApi.updateRoomConfig(code, payload)
   },
   async startMultiplayerGame(
