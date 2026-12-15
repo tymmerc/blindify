@@ -131,6 +131,11 @@ export default function Page() {
           Mariah Carey pour la troisième année de suite fait partie du jeu.
         </p>
         <p>
+          Pas envie de chansons de Noël ? Chacun peut aussi ramener la musique qu'il écoute toute l'année : c'est l'idée
+          du <Link href="/blind-test-en-famille/">blind test en famille</Link>, les tubes de la mamie contre le rap du
+          petit cousin.
+        </p>
+        <p>
           Attention aux playlists de Noël faites par Spotify lui-même : Spotify ne laisse pas les applis les lire. Une
           playlist faite par quelqu'un passe sans souci, comme celles de Deezer juste en dessous.
         </p>
