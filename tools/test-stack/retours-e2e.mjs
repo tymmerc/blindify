@@ -85,6 +85,9 @@ async function playSolo(page, linkSeed) {
 }
 
 const block = page => page.getByRole("region", { name: /ça s'est bien passé/i })
+// Deux « Envoyer » quand l'avis est donne : celui du champ « pourquoi » (T32)
+// et celui du bug. On vise le formulaire du bug.
+const bugSend = page => block(page).locator("form").filter({ has: page.getByLabel("Qu'est-ce qui s'est passé ?") }).getByRole("button", { name: "Envoyer" })
 
 async function phoneGame(browser) {
   const { ctx, page } = await newPage(browser, { ...devices["iPhone 13"] }, "telephone", problems)
@@ -111,7 +114,7 @@ async function phoneGame(browser) {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     check(overflow <= 2, `telephone : pas de debordement horizontal avec le formulaire ouvert (${overflow} px)`)
 
-    await region.getByRole("button", { name: "Envoyer" }).click()
+    await bugSend(page).click()
     await page.getByText("Merci, on regarde ça.").waitFor({ timeout: 10000 })
     check(true, "telephone : bug envoye, remerciement affiche")
     await shot(page, "4-solo-bug-envoye-390x844")
@@ -224,7 +227,7 @@ async function remoteGame(browser) {
     await shot(page, "7-distance-fin-390x844")
     await region.getByRole("button", { name: "Signaler un bug" }).click()
     await page.getByLabel("Qu'est-ce qui s'est passé ?").fill(ROOM_BUG_TEXT)
-    await region.getByRole("button", { name: "Envoyer" }).click()
+    await bugSend(page).click()
     await page.getByText("Merci, on regarde ça.").waitFor({ timeout: 10000 })
     check(true, "a distance : bug envoye depuis l'ecran de resultats")
 
