@@ -35,6 +35,10 @@ describe("libraryTrackCount", () => {
     expect(libraryTrackCount([{ track_count: 42 }, { track_count: 7 }])).toBe(49)
   })
 
+  it("le nombre arrive en chaine depuis l'API (count de Postgres) : converti", () => {
+    expect(libraryTrackCount([{ track_count: "24" }, { track_count: "7" }])).toBe(31)
+  })
+
   it("bibliotheque vide ou valeurs absurdes : 0", () => {
     expect(libraryTrackCount([])).toBe(0)
     expect(libraryTrackCount([{ track_count: Number.NaN }, { track_count: -3 }])).toBe(0)

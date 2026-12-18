@@ -9,9 +9,15 @@
  */
 export const SOLO_WHILE_WAITING_HREF = "/solo/?source=library&count=10"
 
-/** Nombre de titres importes, toutes cartes de la bibliotheque confondues. */
-export function libraryTrackCount(links: readonly { track_count: number }[]): number {
-  return links.reduce((sum, l) => sum + (Number.isFinite(l.track_count) && l.track_count > 0 ? l.track_count : 0), 0)
+/**
+ * Nombre de titres importes, toutes cartes de la bibliotheque confondues.
+ * /api/links renvoie un count(*) de Postgres, donc une chaine ("24") : on convertit.
+ */
+export function libraryTrackCount(links: readonly { track_count: number | string }[]): number {
+  return links.reduce((sum, l) => {
+    const n = Number(l.track_count)
+    return sum + (Number.isFinite(n) && n > 0 ? n : 0)
+  }, 0)
 }
 
 export interface SoloWhileWaitingInput {
