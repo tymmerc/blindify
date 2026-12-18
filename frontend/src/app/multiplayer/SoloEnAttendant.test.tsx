@@ -8,7 +8,7 @@ import { render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { LobbyRendererProps } from "./lobbyTypes"
 
-const lib = vi.hoisted(() => ({ links: [] as { track_count: number | string }[], raised: [] as unknown[] }))
+const lib = vi.hoisted(() => ({ links: [] as { track_count: number | string; active: boolean }[], raised: [] as unknown[] }))
 
 vi.mock("@/components/import/MusicLibrary", () => ({
   MusicLibrary: ({ onLinksChange }: { onLinksChange?: (l: unknown[]) => void }) => {
@@ -39,7 +39,7 @@ function props(over: Partial<LobbyRendererProps>): LobbyRendererProps {
 }
 
 beforeEach(() => {
-  lib.links = [{ track_count: "49" }]
+  lib.links = [{ track_count: "49", active: true }]
   lib.raised = []
 })
 

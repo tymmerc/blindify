@@ -10,11 +10,13 @@
 export const SOLO_WHILE_WAITING_HREF = "/solo/?source=library&count=10"
 
 /**
- * Nombre de titres importes, toutes cartes de la bibliotheque confondues.
+ * Nombre de titres que le solo jouera : seulement les cartes cochees, comme le
+ * tirage (userTracks PLAYS_TONIGHT) et le compteur du panneau MusicLibrary.
  * /api/links renvoie un count(*) de Postgres, donc une chaine ("24") : on convertit.
  */
-export function libraryTrackCount(links: readonly { track_count: number | string }[]): number {
+export function libraryTrackCount(links: readonly { track_count: number | string; active: boolean }[]): number {
   return links.reduce((sum, l) => {
+    if (!l.active) return sum
     const n = Number(l.track_count)
     return sum + (Number.isFinite(n) && n > 0 ? n : 0)
   }, 0)

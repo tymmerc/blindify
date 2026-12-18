@@ -31,17 +31,25 @@ describe("showSoloWhileWaiting : seul dans la salle", () => {
 })
 
 describe("libraryTrackCount", () => {
-  it("additionne les titres de toutes les cartes, cochees ou non", () => {
-    expect(libraryTrackCount([{ track_count: 42 }, { track_count: 7 }])).toBe(49)
+  it("additionne les titres des cartes cochees", () => {
+    expect(libraryTrackCount([{ track_count: 42, active: true }, { track_count: 7, active: true }])).toBe(49)
+  })
+
+  it("une carte decochee ne compte pas : le tirage ne la joue pas", () => {
+    expect(libraryTrackCount([{ track_count: 42, active: true }, { track_count: 7, active: false }])).toBe(42)
+  })
+
+  it("toutes les cartes decochees : 0, donc pas de ligne solo", () => {
+    expect(libraryTrackCount([{ track_count: 42, active: false }, { track_count: "7", active: false }])).toBe(0)
   })
 
   it("le nombre arrive en chaine depuis l'API (count de Postgres) : converti", () => {
-    expect(libraryTrackCount([{ track_count: "24" }, { track_count: "7" }])).toBe(31)
+    expect(libraryTrackCount([{ track_count: "24", active: true }, { track_count: "7", active: true }])).toBe(31)
   })
 
   it("bibliotheque vide ou valeurs absurdes : 0", () => {
     expect(libraryTrackCount([])).toBe(0)
-    expect(libraryTrackCount([{ track_count: Number.NaN }, { track_count: -3 }])).toBe(0)
+    expect(libraryTrackCount([{ track_count: Number.NaN, active: true }, { track_count: -3, active: true }])).toBe(0)
   })
 })
 
