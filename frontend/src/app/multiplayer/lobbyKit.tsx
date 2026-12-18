@@ -16,6 +16,8 @@ import { useId, useState, type ReactNode } from "react"
 import { Check, Copy, Crown, Share2 } from "lucide-react"
 import { api } from "@/lib/api"
 import { updateHostedRoom } from "@/lib/hostedRooms"
+import { publicPath } from "@/lib/publicPath"
+import { SOLO_WHILE_WAITING_HREF } from "@/lib/soloWhileWaiting"
 import { GUESS_MODE_CHOICES, toGuessMode } from "@/lib/guessMode"
 import type { GuessMode, MultiplayerParticipant, MultiplayerRoom } from "@/lib/types"
 import { PlayerAvatar } from "@/components/ui/PlayerAvatar"
@@ -452,6 +454,27 @@ export function LaunchButton({
       </button>
       {hint ? <p className="m-0 text-center text-xs text-ink-2">{hint}</p> : null}
     </div>
+  )
+}
+
+/** L'hote seul dans sa salle (T62) : un solo sur sa musique deja importee, en
+ *  attendant. Nouvel onglet : la salle garde sa connexion et reste ouverte
+ *  (l'hote garde sa place 60 s apres avoir quitte la page). Jamais dans
+ *  Discord : showSoloWhileWaiting l'ecarte en amont. */
+export function SoloWhileWaiting() {
+  return (
+    <p className="m-0 mt-1.5 text-center text-xs text-ink-2" data-testid="lobby-solo-en-attendant">
+      En attendant tes amis,{" "}
+      <a
+        href={publicPath(SOLO_WHILE_WAITING_HREF)}
+        target="_blank"
+        rel="noopener"
+        className="font-bold text-ink underline decoration-terra-txt decoration-[1.5px] underline-offset-2 hover:text-terra-txt"
+      >
+        lance une partie solo avec ta playlist
+        <span className="sr-only"> (s&apos;ouvre dans un nouvel onglet)</span>
+      </a>
+    </p>
   )
 }
 
