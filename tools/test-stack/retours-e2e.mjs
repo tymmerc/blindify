@@ -1,8 +1,9 @@
 // Retours de fin de partie, de bout en bout sur la pile de test :
 //   1. un solo sur telephone (390x844) jusqu'a l'ecran de fin : avis « Pas trop »
-//      puis un bug avec texte (dont du HTML, pour verifier l'echappement) ;
-//   2. un solo sur ordinateur (1440x900) : avis « Oui », formulaire ouvert puis
-//      referme a Echap ;
+//      (« Merci, c'est noté. » et le champ « pourquoi » de T32), puis un bug
+//      avec texte (dont du HTML, pour verifier l'echappement) ;
+//   2. un solo sur ordinateur (1440x900) : avis « Oui », formulaire de bug
+//      ouvert puis referme a Echap ;
 //   3. une partie « a distance » (deux bots + un telephone) jusqu'a l'ecran de
 //      resultats : bug signale depuis le telephone, le backend doit retrouver
 //      la partie par le code de la salle ;
@@ -12,7 +13,12 @@
 //   gardee sans version, texte nettoye (sens d'ecriture, invisibles, lignes
 //   vides) et vrai 429 de la limite par adresse ;
 //   5. l'onglet Retours du tableau de bord, servi en local contre la base de
-//      test, puis contre une base vide (« table pas encore creee »).
+//      test, puis contre une base vide (« table pas encore creee ») ;
+//   6. (T64) une partie entre amis lancee par l'hote dans son navigateur, une
+//      invitee sur telephone et un bot : en bas de l'ecran de fin, la question
+//      « Ça s'est bien passé ? » chez l'invitee ET chez l'hote, leurs deux
+//      « Oui » en base rattaches a la partie ; puis une 2e partie, ou le
+//      message de Tym prend la place de la question des deux cotes.
 //
 //   tools/test-stack/campagne-ref.sh <branche> --script <ce fichier> [--out DOSSIER]
 //
@@ -25,7 +31,7 @@ import http from "node:http"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { APP, heardTrack, newPage, sleep } from "./probe.mjs"
-import { psql, seedUser, CONTAINER } from "./testdb.mjs"
+import { forgetOracle, psql, seedUser, CONTAINER } from "./testdb.mjs"
 import { Bot, api, rng } from "./bot.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -38,6 +44,9 @@ const OUT = args.includes("--out") ? args[args.indexOf("--out") + 1] : "/opt/mir
 const BUG_TEXT = `Le son a coupé à la manche 3 <img src=x onerror=alert(1)> "l'écran" a figé`
 const ROOM_BUG_TEXT = "Mon tel a perdu la salle à la manche 2"
 const STACK_DB = "postgres://blindify:test@127.0.0.1:5436/blindify_test"
+// Textes d'aujourd'hui (EndFeedback.tsx, StudentNote.tsx).
+const THANKS = "Merci, c'est noté."
+const NOTE_LABEL = "Un mot pour l'étudiant derrière Blindz"
 
 fs.mkdirSync(OUT, { recursive: true })
 const problems = []
@@ -76,6 +85,9 @@ async function playSolo(page, linkSeed) {
 }
 
 const block = page => page.getByRole("region", { name: /ça s'est bien passé/i })
+// Deux « Envoyer » quand l'avis est donne : celui du champ « pourquoi » (T32)
+// et celui du bug. On vise le formulaire du bug.
+const bugSend = page => block(page).locator("form").filter({ has: page.getByLabel("Qu'est-ce qui s'est passé ?") }).getByRole("button", { name: "Envoyer" })
 
 async function phoneGame(browser) {
   const { ctx, page } = await newPage(browser, { ...devices["iPhone 13"] }, "telephone", problems)
@@ -88,8 +100,10 @@ async function phoneGame(browser) {
     await shot(page, "2-solo-fin-390x844-bloc")
 
     await region.getByRole("button", { name: "Pas trop" }).click()
-    await page.getByText(/Merci de le dire/).waitFor({ timeout: 10000 })
-    check(await region.getByRole("button", { name: "Pas trop" }).getAttribute("aria-pressed") === "true", "telephone : « Pas trop » envoye et confirme")
+    await page.getByText(THANKS).waitFor({ timeout: 10000 })
+    check(await region.getByRole("button", { name: "Pas trop" }).getAttribute("aria-pressed") === "true", "telephone : « Pas trop » envoye, « Merci, c'est noté. » affiche")
+    // Depuis T32, le champ « pourquoi » s'ouvre tout de suite apres l'avis.
+    check(await page.getByLabel("Qu'est-ce qui a coincé ?").isVisible(), "telephone : le champ « Qu'est-ce qui a coincé ? » s'ouvre apres « Pas trop »")
 
     await region.getByRole("button", { name: "Signaler un bug" }).click()
     const field = page.getByLabel("Qu'est-ce qui s'est passé ?")
@@ -100,7 +114,7 @@ async function phoneGame(browser) {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     check(overflow <= 2, `telephone : pas de debordement horizontal avec le formulaire ouvert (${overflow} px)`)
 
-    await region.getByRole("button", { name: "Envoyer" }).click()
+    await bugSend(page).click()
     await page.getByText("Merci, on regarde ça.").waitFor({ timeout: 10000 })
     check(true, "telephone : bug envoye, remerciement affiche")
     await shot(page, "4-solo-bug-envoye-390x844")
@@ -130,8 +144,8 @@ async function desktopGame(browser) {
     await shot(page, "5b-solo-429-1440x900")
     await page.unroute("**/api/feedback")
     await region.getByRole("button", { name: "Oui" }).click()
-    await page.getByText("Merci, c'est noté.").waitFor({ timeout: 10000 })
-    check(true, "ordinateur : « Oui » envoye et confirme")
+    await page.getByText(THANKS).waitFor({ timeout: 10000 })
+    check(await page.getByLabel("Qu'est-ce qui t'a plu ?").isVisible(), "ordinateur : « Oui » envoye et confirme, champ « Qu'est-ce qui t'a plu ? » ouvert")
     await region.getByRole("button", { name: "Signaler un bug" }).click()
     await page.getByLabel("Qu'est-ce qui s'est passé ?").waitFor()
     await region.scrollIntoViewIfNeeded()
@@ -213,7 +227,7 @@ async function remoteGame(browser) {
     await shot(page, "7-distance-fin-390x844")
     await region.getByRole("button", { name: "Signaler un bug" }).click()
     await page.getByLabel("Qu'est-ce qui s'est passé ?").fill(ROOM_BUG_TEXT)
-    await region.getByRole("button", { name: "Envoyer" }).click()
+    await bugSend(page).click()
     await page.getByText("Merci, on regarde ça.").waitFor({ timeout: 10000 })
     check(true, "a distance : bug envoye depuis l'ecran de resultats")
 
@@ -223,6 +237,166 @@ async function remoteGame(browser) {
   } finally {
     host.close(); other.close()
     await ctx.close().catch(() => {})
+  }
+}
+
+/* -------------------- partie entre amis (T64) -------------------- */
+
+async function until(test, ms, what) {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    if (await test()) return true
+    await sleep(250)
+  }
+  throw new Error(what)
+}
+
+/**
+ * Descend jusqu'au bloc du bas de l'ecran de fin et dit ce qu'il montre :
+ * « quick » = la question Oui / Pas trop, « note » = le message de Tym (2e
+ * partie de l'appareil, voulu : compte comme affiche).
+ */
+async function endBlock(page) {
+  const box = page.getByTestId("end-feedback")
+  await box.waitFor({ state: "attached", timeout: 20000 })
+  await box.scrollIntoViewIfNeeded()
+  await sleep(600)
+  return {
+    quick: await block(page).isVisible().catch(() => false),
+    note: await page.getByRole("region", { name: NOTE_LABEL }).isVisible().catch(() => false),
+  }
+}
+
+/** Les deux joueurs en navigateur repondent de travers a chaque manche, jusqu'a la fin. */
+async function playOut(tom, pages, rounds, seconds, label) {
+  const answered = new Set()
+  await until(async () => {
+    const round = tom.current?.round
+    for (const [i, p] of pages.entries()) {
+      const input = p.getByPlaceholder(/morceau qui tourne|titre du morceau/i)
+      if (round && !answered.has(`${i}:${round}`) && await input.isVisible().catch(() => false)) {
+        answered.add(`${i}:${round}`)
+        await input.fill(`la chanson du ${round}`, { timeout: 3000 }).catch(() => {})
+        await p.getByRole("button", { name: /valider/i }).first().click({ timeout: 3000 }).catch(() => {})
+      }
+    }
+    return tom.over
+  }, rounds * (seconds + 25) * 1000, `${label} ne s'est pas terminee`)
+}
+
+/**
+ * Partie entre amis comme les vraies depuis le 15/12 : l'hote cree la salle
+ * « À distance » dans son navigateur (ordinateur), Zoe la rejoint sur son
+ * telephone, Tom (bot) complete. Partie 1 : la question doit sortir chez
+ * l'hote ET chez Zoe, et leurs deux « Oui » arriver en base, rattaches a la
+ * partie. Partie 2 (retour a la salle, relance) : 2e partie de chaque
+ * appareil, le message de Tym prend la place de la question.
+ */
+async function friendsGame(browser) {
+  const ROUNDS = 5
+  const SECONDS = 10
+  const tom = new Bot({ name: "Tom", plan: () => ({ action: "juste" }), random: rng(6401) })
+  let host = null
+  let zoe = null
+  try {
+    host = await newPage(browser, { viewport: { width: 1440, height: 900 } }, "amis hote", problems)
+    const hp = host.page
+    await hp.goto(`${APP}/jouer/`, { waitUntil: "networkidle", timeout: 60000 })
+    await hp.locator("input:not([type=file])").first().fill("Lea")
+    await hp.getByRole("button", { name: /continuer/i }).click()
+    for (let i = 0; i < 40 && !hp.__uid; i++) await sleep(250)
+    if (!hp.__uid) throw new Error("hote : aucune identite creee")
+    seedUser(hp.__uid, Array.from({ length: 24 }, (_, i) => i))
+    await hp.getByRole("button", { name: /^continuer$/i }).click({ timeout: 20000 })
+    await hp.getByText("Créer une partie").click()
+    await hp.waitForURL(/\/modes/, { timeout: 30000 })
+    await hp.getByText("À distance").first().click()
+    await hp.getByTestId("lobby-inviter").waitFor({ timeout: 30000 })
+    const code = await hp.locator("[data-code]").first().getAttribute("data-code")
+    await hp.getByRole("button", { name: String(ROUNDS), exact: true }).click()
+    await hp.getByRole("button", { name: `${SECONDS}s`, exact: true }).click()
+    const mode = psql(`SELECT mode FROM multiplayer_rooms WHERE room_code = '${code}'`)
+    check(mode === "friends", `entre amis : salle creee par l'hote dans son navigateur, mode « ${mode} »`)
+
+    zoe = await newPage(browser, { ...devices["iPhone 13"] }, "amis invitee", problems)
+    const zp = zoe.page
+    await zp.goto(`${APP}/?join=${code}`, { waitUntil: "networkidle", timeout: 60000 })
+    await zp.locator("input:not([type=file])").first().fill("Zoe")
+    await zp.getByRole("button", { name: /continuer/i }).click()
+    for (let i = 0; i < 40 && !zp.__uid; i++) await sleep(250)
+    if (zp.__uid) seedUser(zp.__uid, Array.from({ length: 24 }, (_, i) => 48 + i))
+    await zp.getByRole("button", { name: /rejoindre la partie/i }).click().catch(() => {})
+    await zp.getByText("Tu es dans la partie").waitFor({ timeout: 60000 })
+
+    await tom.enter()
+    seedUser(tom.id, Array.from({ length: 24 }, (_, i) => 24 + i))
+    const joined = await tom.join(code)
+    if (!joined.ok) throw new Error(`Tom ne peut pas entrer (${joined.status} ${joined.code})`)
+    tom.others = [hp.__uid, zp.__uid].filter(Boolean)
+    await sleep(2500)
+
+    // ---- partie 1 : la question chez l'invitee et chez l'hote ----
+    await hp.getByRole("button", { name: /lancer la partie/i }).click()
+    await until(() => tom.rounds.has(1), 30000, "la partie 1 entre amis n'a jamais commence")
+    await playOut(tom, [hp, zp], ROUNDS, SECONDS, "la partie 1 entre amis")
+    await hp.getByTestId("ecran-fin").waitFor({ timeout: 20000 })
+    await zp.getByTestId("ecran-fin").waitFor({ timeout: 20000 })
+    await sleep(7500) // le podium se revele place par place
+    const sessionId = psql(`SELECT session_id FROM multiplayer_rooms WHERE room_code = '${code}'`)
+
+    const guest1 = await endBlock(zp)
+    await shot(zp, "12-amis-fin-invitee-390x844")
+    check(guest1.quick || guest1.note, `entre amis, partie 1 : en bas de l'ecran de fin, l'invitee (pas hote) voit ${guest1.quick ? "« Ça s'est bien passé ? »" : guest1.note ? "le message de Tym" : "RIEN"}`)
+    const host1 = await endBlock(hp)
+    await shot(hp, "13-amis-fin-hote-1440x900")
+    check(host1.quick || host1.note, `entre amis, partie 1 : en bas de l'ecran de fin, l'hote voit ${host1.quick ? "« Ça s'est bien passé ? »" : host1.note ? "le message de Tym" : "RIEN"}`)
+    check(guest1.quick && host1.quick, "entre amis, partie 1 (1re partie des deux appareils) : c'est bien la question Oui / Pas trop des deux cotes")
+
+    for (const [who, p, ok] of [["invitee", zp, guest1.quick], ["hote", hp, host1.quick]]) {
+      if (!ok) continue
+      await block(p).getByRole("button", { name: "Oui" }).click()
+      await p.getByText(THANKS).waitFor({ timeout: 10000 })
+      check(true, `entre amis : « Oui » envoye par ${who === "hote" ? "l'hote" : "l'invitee"}, « Merci, c'est noté. » affiche`)
+    }
+    await shot(zp, "14-amis-oui-invitee-390x844")
+    await shot(hp, "15-amis-oui-hote-1440x900")
+    await sleep(500)
+    const rows = psql(`SELECT kind, answer, mode, coalesce(session_id::text, '-'), (user_agent LIKE '%iPhone%')::text
+                       FROM game_feedback WHERE game_code = '${code}' ORDER BY id`).split("\n").filter(Boolean)
+    fs.writeFileSync(path.join(OUT, "game_feedback-amis.txt"), psql(`SELECT id, kind, answer, mode, session_id, game_code, app_version, created_at, left(user_agent, 60) AS user_agent FROM game_feedback WHERE game_code = '${code}' ORDER BY id`) + "\n")
+    console.log(rows.join("\n"))
+    check(rows.length === 2 && rows.every(r => r.startsWith(`avis|oui|friends|${sessionId}|`)),
+      `base de test : les 2 « Oui » de la partie entre amis, mode friends, rattaches a la partie ${sessionId} (${rows.length} ligne(s))`)
+    check(rows.some(r => r.endsWith("|true")) && rows.some(r => r.endsWith("|false")), "base de test : un « Oui » vient du telephone de l'invitee, l'autre de l'ordinateur de l'hote")
+
+    // ---- partie 2 : 2e partie des deux appareils, le message de Tym ----
+    await hp.getByTestId("revenir-salle").click()
+    await until(async () => await hp.getByRole("button", { name: /lancer la partie/i }).isVisible().catch(() => false), 15000, "l'hote n'est pas revenu dans la salle d'attente")
+    await until(async () => await zp.getByText("Tu es dans la partie").isVisible().catch(() => false), 25000, "l'invitee n'est pas revenue dans la salle d'attente")
+    forgetOracle(code)
+    tom.rounds.clear(); tom.reveals.clear(); tom.timeline = {}; tom.current = null; tom.over = false
+    await sleep(1500)
+    await hp.getByRole("button", { name: /lancer la partie/i }).click()
+    await until(() => tom.rounds.has(1), 30000, "la partie 2 entre amis n'a jamais commence")
+    await playOut(tom, [hp, zp], ROUNDS, SECONDS, "la partie 2 entre amis")
+    await hp.getByTestId("ecran-fin").waitFor({ timeout: 20000 })
+    await zp.getByTestId("ecran-fin").waitFor({ timeout: 20000 })
+    await sleep(7500)
+    const guest2 = await endBlock(zp)
+    await shot(zp, "16-amis-partie2-invitee-390x844")
+    const host2 = await endBlock(hp)
+    await shot(hp, "17-amis-partie2-hote-1440x900")
+    check(guest2.note && !guest2.quick, "entre amis, partie 2 : l'invitee voit le message de Tym a la place de la question (voulu)")
+    check(host2.note && !host2.quick, "entre amis, partie 2 : l'hote voit le message de Tym a la place de la question (voulu)")
+    if (tom.leaks.length) check(false, `Tom a vu une reponse avant la revelation (${tom.leaks.length})`)
+  } catch (e) {
+    if (host) await shot(host.page, "erreur-amis-hote").catch(() => {})
+    if (zoe) await shot(zoe.page, "erreur-amis-invitee").catch(() => {})
+    throw e
+  } finally {
+    tom.close()
+    await host?.ctx.close().catch(() => {})
+    await zoe?.ctx.close().catch(() => {})
   }
 }
 
@@ -382,18 +556,27 @@ async function apiChecks() {
 // Memes options que browser.mjs : son autorise et chaine audio complete, la
 // sonde reconnait le morceau a sa frequence pour donner la bonne reponse.
 const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"], ignoreDefaultArgs: ["--mute-audio"] })
+// Chaque etape a son propre filet : une etape qui casse n'empeche pas les
+// suivantes de tourner (la partie entre amis surtout).
+async function step(name, fn) {
+  try {
+    return await fn()
+  } catch (e) {
+    problems.push(`${name} : arret : ${String(e.message).split("\n").slice(0, 4).join(" / ").slice(0, 400)}`)
+    console.log(`[ECHEC] ${name} : arret : ${e.message}`)
+    return undefined
+  }
+}
 try {
   const before = psql("SELECT count(*) FROM game_feedback")
   check(before === "0", `pile : table game_feedback creee par le backend au demarrage, vide (${before} ligne)`)
-  await phoneGame(browser)
-  await desktopGame(browser)
-  const room = await remoteGame(browser)
-  checkRows(room)
-  await adminCheck(browser, room.sessionId)
-  await apiChecks()
-} catch (e) {
-  problems.push(`arret : ${String(e.message).split("\n").slice(0, 4).join(" / ").slice(0, 400)}`)
-  console.log(`[ECHEC] arret : ${e.message}`)
+  await step("solo telephone", () => phoneGame(browser))
+  await step("solo ordinateur", () => desktopGame(browser))
+  const room = await step("a distance", () => remoteGame(browser))
+  await step("lignes en base", async () => checkRows(room))
+  await step("tableau de bord", () => adminCheck(browser, room?.sessionId))
+  await step("entre amis", () => friendsGame(browser))
+  await step("api", () => apiChecks())
 } finally {
   await browser.close()
 }
