@@ -2,13 +2,15 @@
 
 import { accentTexte } from "@/lib/accentText"
 import Link from "next/link"
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import { Loader2 } from "lucide-react"
 import { MusicLibrary } from "@/components/import/MusicLibrary"
 import { ProfileImportBlock } from "@/components/import/ProfileImportBlock"
 import { publicPath } from "@/lib/publicPath"
 import { DiscordHint } from "@/components/DiscordPlay"
 import { GAME_MODES } from "@/lib/gameModes"
+import { libraryTrackCount, showSoloWhileWaiting } from "@/lib/soloWhileWaiting"
+import type { ImportedLink } from "@/lib/types"
 import type { LobbyRendererProps } from "./lobbyTypes"
 import { LobbyDock } from "./LobbyDock"
 import { RecentPlayers } from "./RecentPlayers"
@@ -22,6 +24,7 @@ import {
   Roster,
   RoundSettings,
   ShareButtons,
+  SoloWhileWaiting,
   WaitingForHost,
 } from "./lobbyKit"
 
@@ -93,6 +96,10 @@ function FriendsLobby(props: LobbyRendererProps) {
   // Activite Discord : le salon vocal est la salle. Personne n'a de code a
   // taper, chacun lance l'Activite et arrive ici ; le bloc de partage disparait.
   const discord = props.surface === "discord"
+  // Seul dans sa salle avec sa musique deja importee : un solo en attendant (T62).
+  const [libraryTracks, setLibraryTracks] = useState(0)
+  const onLinksChange = useCallback((links: ImportedLink[]) => setLibraryTracks(libraryTrackCount(links)), [])
+  const soloWhileWaiting = showSoloWhileWaiting({ isHost, players: participants.length, discord, libraryTracks })
 
   return (
     // Ossature (30/09) : la salle en banniere pleine largeur, puis la regie a
@@ -180,6 +187,7 @@ function FriendsLobby(props: LobbyRendererProps) {
             ) : (
               <WaitingForHost hostName={hostName} accent={ACCENT} />
             )}
+            {soloWhileWaiting ? <SoloWhileWaiting /> : null}
           </LaunchDock>
         </Panel>
 
@@ -205,7 +213,7 @@ function FriendsLobby(props: LobbyRendererProps) {
           </p>
           {/* Une longue bibliotheque defile ici au lieu d'etirer la page. */}
           <div className="lg:max-h-[240px] lg:overflow-y-auto lg:pr-1">
-            <MusicLibrary accent={ACCENT} refreshSignal={libRefresh} />
+            <MusicLibrary accent={ACCENT} refreshSignal={libRefresh} onLinksChange={onLinksChange} />
           </div>
           <div className="mt-4 border-t-2 border-dotted border-[rgb(var(--c-line)/.35)] pt-4">
             <ProfileImportBlock accent={ACCENT} hideHeader onImported={() => setLibRefresh(n => n + 1)} />
@@ -223,7 +231,8 @@ function FriendsLobby(props: LobbyRendererProps) {
           players={participants.map(p => ({ userId: p.user_id, username: p.username }))}
           rps={rps}
           accent={ACCENT}
-          raised
+          // La ligne du solo allonge la barre du bas sur telephone : la bulle monte d'un cran.
+          raised={soloWhileWaiting ? "high" : true}
         />
       ) : null}
     </div>

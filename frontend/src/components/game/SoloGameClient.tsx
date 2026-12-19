@@ -1248,7 +1248,11 @@ export function SoloGameClient({
           <div className="text-center font-display text-6xl font-bold text-ink mb-2 transition-all">
             {isArmed ? countdown.toString().padStart(2, "0") : timer.toString().padStart(2, "0")}
           </div>
-          <div className="mb-3 text-center text-[11px] font-bold uppercase tracking-[0.22em] text-sourd">secondes restantes</div>
+          {/* Pendant le compte a rebours, le son n'est pas encore parti : « 02 secondes
+              restantes » dans le silence faisait croire a une manche deja finie (T62). */}
+          <div className="mb-3 text-center text-[11px] font-bold uppercase tracking-[0.22em] text-sourd">
+            {isArmed ? "secondes avant l'extrait" : "secondes restantes"}
+          </div>
           {/* Logo Deezer et usage prive : obligatoires la ou les extraits jouent. */}
           <DeezerCredit className="mb-5" />
 
