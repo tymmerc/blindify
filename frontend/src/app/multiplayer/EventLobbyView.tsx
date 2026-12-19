@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useCallback, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowRight, Fingerprint, MonitorSpeaker, Smartphone, Volume2 } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
@@ -8,10 +8,12 @@ import { useWakeLock } from "@/lib/useWakeLock"
 import { MusicLibrary } from "@/components/import/MusicLibrary"
 import { ProfileImportBlock } from "@/components/import/ProfileImportBlock"
 import { publicPath } from "@/lib/publicPath"
+import { libraryTrackCount, showSoloWhileWaiting } from "@/lib/soloWhileWaiting"
+import type { ImportedLink } from "@/lib/types"
 import type { LobbyRendererProps } from "./lobbyTypes"
 import { LobbyDock } from "./LobbyDock"
 import { RecentPlayers } from "./RecentPlayers"
-import { BLOCK, CARD, Label, LaunchButton, LaunchDock, Panel, RoomCode, Roster, RoundSettings, ShareButtons } from "./lobbyKit"
+import { BLOCK, CARD, Label, LaunchButton, LaunchDock, Panel, RoomCode, Roster, RoundSettings, ShareButtons, SoloWhileWaiting } from "./lobbyKit"
 
 const ACCENT = "#e0a32e"
 // Le serveur refuse de lancer sous 2 joueurs qui repondent (roomsController
@@ -197,13 +199,25 @@ function EventEntry({
   )
 }
 
-function Music({ refresh, onImported, intro, fill = false }: { refresh: number; onImported: () => void; intro: string; fill?: boolean }) {
+function Music({
+  refresh,
+  onImported,
+  intro,
+  fill = false,
+  onLinksChange,
+}: {
+  refresh: number
+  onImported: () => void
+  intro: string
+  fill?: boolean
+  onLinksChange?: (links: ImportedLink[]) => void
+}) {
   return (
     <Panel fill={fill} label="Ta musique" dot={ACCENT} testId="lobby-musique" className="min-w-0">
       <p className="-mt-2 mb-3 text-sm text-ink-2">{intro}</p>
       {/* Une longue bibliotheque defile ici au lieu d'etirer la page. */}
       <div className="lg:max-h-[240px] lg:overflow-y-auto lg:pr-1">
-        <MusicLibrary accent={ACCENT} refreshSignal={refresh} />
+        <MusicLibrary accent={ACCENT} refreshSignal={refresh} onLinksChange={onLinksChange} />
       </div>
       <div className="mt-4 border-t-2 border-dotted border-[rgb(var(--c-line)/.35)] pt-4">
         <ProfileImportBlock accent={ACCENT} hideHeader onImported={onImported} />
@@ -287,6 +301,12 @@ function EventHostLobby(props: LobbyRendererProps) {
   const presenter = props.room?.host_plays !== true
   const hint = hostHint(n, presenter)
   const offerJoinIn = presenter && n === 1 && Boolean(props.onHostJoinsIn)
+  // L'hote qui joue aussi, seul a table avec sa musique importee : un solo en
+  // attendant (T62). Celui qui presente seulement n'a rien a jouer seul.
+  const [libraryTracks, setLibraryTracks] = useState(0)
+  const onLinksChange = useCallback((links: ImportedLink[]) => setLibraryTracks(libraryTrackCount(links)), [])
+  const soloWhileWaiting =
+    !presenter && showSoloWhileWaiting({ isHost: props.isHost, players: n, discord: props.surface === "discord", libraryTracks })
 
   return (
     // Ossature (30/09) : l'affiche en banniere pleine largeur (ce que la table
@@ -351,6 +371,7 @@ function EventHostLobby(props: LobbyRendererProps) {
               importing={props.importing}
               hint={hint}
             />
+            {soloWhileWaiting ? <SoloWhileWaiting /> : null}
           </LaunchDock>
         </Panel>
 
@@ -359,6 +380,7 @@ function EventHostLobby(props: LobbyRendererProps) {
           fill
           refresh={libRefresh}
           onImported={() => setLibRefresh(x => x + 1)}
+          onLinksChange={onLinksChange}
           intro={
             presenter
               ? "Tu es le DJ : ta musique passe dans la partie même si tu ne réponds pas, avec celle des joueurs."
@@ -368,8 +390,8 @@ function EventHostLobby(props: LobbyRendererProps) {
       </div>
 
       {/* 4. EN ATTENDANT : le chat et pierre-feuille-ciseaux dans la bulle */}
-      {/* La bulle monte d'un cran quand « Je joue aussi » s'ajoute a la barre du bas (T58). */}
-      <Dock props={props} raised={offerJoinIn ? "high" : true} emptyLabel="Le canal est ouvert. Les joueurs peuvent chambrer depuis leur téléphone." />
+      {/* La bulle monte d'un cran quand « Je joue aussi » (T58) ou la ligne du solo (T62) s'ajoute a la barre du bas. */}
+      <Dock props={props} raised={offerJoinIn || soloWhileWaiting ? "high" : true} emptyLabel="Le canal est ouvert. Les joueurs peuvent chambrer depuis leur téléphone." />
     </div>
   )
 }
