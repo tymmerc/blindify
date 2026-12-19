@@ -138,7 +138,7 @@ export default function HomePage() {
       <SiteHeader />
 
       {/* ── Hero : texte a gauche, disque sur son plateau sauge a droite ── */}
-      <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-[6rem] pt-[4.5rem] sm:px-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-8 lg:pt-[6rem]">
+      <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-[6rem] pt-10 sm:px-8 sm:pt-[4.5rem] lg:grid-cols-[1.15fr_0.85fr] lg:gap-8 lg:pt-[6rem]">
         <div>
           <h1 className="font-display text-[clamp(2rem,10.5vw,2.6rem)] font-semibold leading-[1.02] sm:text-[4rem] lg:text-[3.8rem] xl:text-[4.6rem]">
             Le blind test{" "}
@@ -160,27 +160,30 @@ export default function HomePage() {
               ]}
             />
           </h1>
-          <p className="mt-7 max-w-[34rem] text-[1.1rem] leading-relaxed sm:text-[1.2rem]">
+          <p className="mt-5 max-w-[34rem] text-base leading-relaxed sm:mt-7 sm:text-[1.2rem]">
             Chacun colle un lien Spotify, Deezer, Apple Music ou YouTube, et la partie se joue sur la musique de
             tout le monde. Rien à préparer, pas de playlist imposée, et en bonus il faut deviner qui a
             mis quoi.
           </p>
-          <div className="mt-9 flex flex-wrap items-center gap-6">
-            <Link href="/jouer/" className={`${CTA} bg-vermillon text-on-ink`}>
+          {/* T59 : sur telephone, le bouton prend toute la largeur et « Sans compte »
+              se colle dessous, avant le lien secondaire. Sur ordi, rien ne bouge :
+              bouton et lien sur une ligne, mentions sur la suivante (order-last). */}
+          <div className="mt-7 flex flex-col gap-4 sm:mt-9 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
+            <Link href="/jouer/" className={`${CTA} bg-vermillon text-center text-on-ink`}>
               Jouer, c'est gratuit
             </Link>
+            <p className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] font-bold uppercase tracking-[0.12em] sm:order-last sm:basis-full sm:tracking-[0.16em]">
+              <span className="text-vermillon-txt">Sans compte</span>
+              <span className="text-ambre-txt">Sans installation</span>
+              <span className="text-acier-txt">iPhone, Android, PC</span>
+            </p>
             <a
               href="#comment-ca-marche"
-              className="border-b-2 border-line pb-0.5 text-[13px] font-bold uppercase tracking-[0.14em] transition hover:border-vermillon hover:text-vermillon-txt"
+              className="self-start border-b-2 border-line pb-0.5 text-[13px] font-bold uppercase tracking-[0.14em] transition hover:border-vermillon hover:text-vermillon-txt sm:self-auto"
             >
               Comment ça marche
             </a>
           </div>
-          <p className="mt-6 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] font-bold uppercase tracking-[0.12em] sm:tracking-[0.16em]">
-            <span className="text-vermillon-txt">Sans compte</span>
-            <span className="text-ambre-txt">Sans installation</span>
-            <span className="text-acier-txt">iPhone, Android, PC</span>
-          </p>
         </div>
         <div className="relative">
           <ScrollVinyl />
