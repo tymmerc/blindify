@@ -24,7 +24,7 @@ import { OVERLAY_TTL_MS, overlayLink, signOverlayToken, verifyOverlayToken } fro
 import { signSpectatorToken, verifySpectatorToken } from "../../src/services/spectatorToken";
 import { authorizeStreamerSocket, resetStreamerAttemptsForTests, LIVE_ATTEMPTS, OVERLAY_FAILURES } from "../../src/services/streamerSockets";
 import { isBlockedPseudo } from "../../src/services/pseudoFilter";
-import { streamerStartRefusal } from "../../src/controllers/streamerController";
+import { streamerStartRefusal } from "../../src/services/streamerAdmission";
 import { bootstrapStreamerGame, clearAllStreamerGamesForTests, startNextStreamerRound } from "../../src/services/streamerGame";
 import type { Server as IOServer } from "socket.io";
 

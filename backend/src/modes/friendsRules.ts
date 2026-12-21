@@ -31,6 +31,10 @@ export class FriendsRules implements GameModeRules {
     return true;
   }
 
+  hostIsPresenterOnly(_hostPlays: boolean): boolean {
+    return false;
+  }
+
   sessionProvider(preferred: MusicProvider): ProviderFilter {
     return preferred;
   }

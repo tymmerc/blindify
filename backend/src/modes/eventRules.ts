@@ -32,6 +32,10 @@ export class EventRules implements GameModeRules {
     return hostPlays;
   }
 
+  hostIsPresenterOnly(hostPlays: boolean): boolean {
+    return !hostPlays;
+  }
+
   /** Les bibliotheques de la table sont melangees : pas un seul fournisseur. */
   sessionProvider(preferred: MusicProvider): ProviderFilter {
     return preferred === "guest" ? "guest" : "any";

@@ -46,6 +46,14 @@ describe("registre", () => {
     expect(isKnownMode(42)).toBe(false);
     expect(isKnownMode("__proto__")).toBe(false);
   });
+
+  it("isKnownMode ne corrige ni la casse ni les espaces : l'appelant normalise avant", () => {
+    expect(isKnownMode("Event")).toBe(false);
+    expect(isKnownMode("STREAMER")).toBe(false);
+    expect(isKnownMode(" event")).toBe(false);
+    expect(isKnownMode("friends ")).toBe(false);
+    expect(isKnownMode("")).toBe(false);
+  });
 });
 
 describe("entre amis", () => {
@@ -58,9 +66,14 @@ describe("entre amis", () => {
     expect(rules.minRoomPlayers).toBe(2);
   });
 
-  it("aucun refus propre au mode", () => {
+  it("ni la creation ni l'entree ne sont refusees par le mode", () => {
     expect(rules.creationRefusal()).toBeNull();
     expect(rules.joinRefusal(false)).toBeNull();
+  });
+
+  it("startRefusal vaut null, meme avec le mode streamer coupe", () => {
+    expect(rules.startRefusal("AMIS01")).toBeNull();
+    process.env.STREAMER_MODE = "off";
     expect(rules.startRefusal("AMIS01")).toBeNull();
   });
 
@@ -68,6 +81,8 @@ describe("entre amis", () => {
     expect(rules.hostPlaysOption).toBe(false);
     expect(rules.hostAnswers(false)).toBe(true);
     expect(rules.hostAnswers(true)).toBe(true);
+    expect(rules.hostIsPresenterOnly(false)).toBe(false);
+    expect(rules.hostIsPresenterOnly(true)).toBe(false);
   });
 
   it("garde le fournisseur de l'hote", () => {
@@ -90,9 +105,14 @@ describe("autour d'une table", () => {
     expect(rules.minRoomPlayers).toBe(2);
   });
 
-  it("aucun refus propre au mode", () => {
+  it("ni la creation ni l'entree ne sont refusees par le mode", () => {
     expect(rules.creationRefusal()).toBeNull();
     expect(rules.joinRefusal(false)).toBeNull();
+  });
+
+  it("startRefusal vaut null, meme avec le mode streamer coupe", () => {
+    expect(rules.startRefusal("TABL01")).toBeNull();
+    process.env.STREAMER_MODE = "off";
     expect(rules.startRefusal("TABL01")).toBeNull();
   });
 
@@ -100,6 +120,8 @@ describe("autour d'une table", () => {
     expect(rules.hostPlaysOption).toBe(true);
     expect(rules.hostAnswers(false)).toBe(false);
     expect(rules.hostAnswers(true)).toBe(true);
+    expect(rules.hostIsPresenterOnly(false)).toBe(true);
+    expect(rules.hostIsPresenterOnly(true)).toBe(false);
   });
 
   it("bibliotheques melangees : « any », sauf un hote invite", () => {
@@ -135,7 +157,7 @@ describe("avec ta communaute (streamer)", () => {
     expect(rules.creationRefusal()).toMatchObject({ status: 503, code: "streamer_full" });
   });
 
-  it("le lancement delegue a streamerStartRefusal", () => {
+  it("le lancement refuse une salle deja en partie, ou le mode coupe", () => {
     expect(rules.startRefusal("LIVE01")).toBeNull();
     bootstrapStreamerGame({ roomCode: "LIVE01", hostUserId: 1, rounds: [], subMode: "viewers_only" });
     expect(rules.startRefusal("LIVE01")).toMatchObject({ status: 409, code: "room_locked" });
@@ -152,6 +174,26 @@ describe("avec ta communaute (streamer)", () => {
     expect(rules.hostPlaysOption).toBe(false);
     expect(rules.hostAnswers(true)).toBe(false);
     expect(rules.hostAnswers(false)).toBe(false);
+  });
+
+  // Aujourd'hui, socketHandlers:441, realtimeGame:435 et audioReport:100 ne
+  // traitent l'hote en presentateur qu'en event : jamais l'hote streamer.
+  it("le streamer n'est jamais un presentateur de table, alors qu'il ne repond pas comme joueur", () => {
+    expect(rules.hostIsPresenterOnly(false)).toBe(false);
+    expect(rules.hostIsPresenterOnly(true)).toBe(false);
+    expect(rules.hostIsPresenterOnly(false)).not.toBe(!rules.hostAnswers(false));
+  });
+
+  it("creation et lancement d'une salle neuve donnent toujours le meme refus", () => {
+    process.env.STREAMER_MAX_GAMES = "1";
+    const same = () => expect(rules.creationRefusal()).toEqual(rules.startRefusal("NEUF01"));
+    same(); // permis
+    bootstrapStreamerGame({ roomCode: "AAA111", hostUserId: 1, rounds: [], subMode: "viewers_only" });
+    same(); // plein
+    expect(rules.creationRefusal()).toMatchObject({ code: "streamer_full" });
+    process.env.STREAMER_MODE = "off";
+    same(); // coupe
+    expect(rules.creationRefusal()).toMatchObject({ code: "streamer_off" });
   });
 
   it("toute la musique vient du streamer", () => {

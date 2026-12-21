@@ -1,14 +1,12 @@
 /**
  * Avec ta communaute (T5) : le streamer seul dans la salle, le public joue
- * depuis /live. Les regles delegent au moteur streamer existant
- * (streamerConfig, streamerGame, streamerStartRefusal), qui reste tel quel.
+ * depuis /live. Les regles delegent au moteur streamer existant : la creation
+ * et le lancement passent par la meme fonction (services/streamerAdmission.ts).
  */
 import { GameMode } from "../types/game";
 import type { MusicProvider } from "../types/user";
 import type { ProviderFilter } from "../services/trackResolution";
-import { maxStreamerGames, streamerModeEnabled } from "../services/streamerConfig";
-import { activeStreamerGames } from "../services/streamerGame";
-import { streamerStartRefusal } from "../controllers/streamerController";
+import { streamerCreationRefusal, streamerStartRefusal } from "../services/streamerAdmission";
 import type { GameModeRules, ModeRefusal, MusicContributorsInput } from "./gameModeRules";
 
 export class StreamerRules implements GameModeRules {
@@ -21,17 +19,7 @@ export class StreamerRules implements GameModeRules {
 
   /** Interrupteur STREAMER_MODE, puis plafond STREAMER_MAX_GAMES, avant que le streamer prepare son OBS. */
   creationRefusal(): ModeRefusal | null {
-    if (!streamerModeEnabled()) {
-      return { status: 403, code: "streamer_off", message: "Le mode streamer est fermé pour le moment." };
-    }
-    if (activeStreamerGames().length >= maxStreamerGames()) {
-      return {
-        status: 503,
-        code: "streamer_full",
-        message: "Trop de lives en même temps sur Blindz. Réessaie dans quelques minutes.",
-      };
-    }
-    return null;
+    return streamerCreationRefusal();
   }
 
   /** Le public passe par /live : sa musique alimenterait la partie, et la salle sert le corrige. */
@@ -50,6 +38,11 @@ export class StreamerRules implements GameModeRules {
 
   /** Le streamer repond par son propre chemin (game:guess), pas comme joueur de la salle. */
   hostAnswers(_hostPlays: boolean): boolean {
+    return false;
+  }
+
+  /** Le streamer n'est pas un presentateur de table : il joue sur son live. */
+  hostIsPresenterOnly(_hostPlays: boolean): boolean {
     return false;
   }
 

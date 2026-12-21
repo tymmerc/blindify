@@ -36,6 +36,10 @@ class RadioRules implements GameModeRules<"radio"> {
     return false;
   }
 
+  hostIsPresenterOnly(_hostPlays: boolean): boolean {
+    return false;
+  }
+
   sessionProvider(_preferred: MusicProvider): "any" {
     return "any";
   }

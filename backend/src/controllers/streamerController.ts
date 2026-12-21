@@ -1,6 +1,5 @@
 /**
- * Routes du mode streamer (T5) : etat de l'interrupteur, lien d'overlay OBS,
- * et garde-fous du lancement appeles par roomsController.
+ * Routes du mode streamer (T5) : etat de l'interrupteur et lien d'overlay OBS.
  */
 import type { Request, Response } from "express";
 import { pool } from "../config/db";
@@ -8,8 +7,7 @@ import { getSessionContext } from "../utils/session";
 import { ok, fail } from "../utils/response";
 import { logger } from "../utils/logger";
 import { validRoomCode } from "../utils/socketValidation";
-import { maxStreamerGames, maxStreamerViewers, streamerModeEnabled } from "../services/streamerConfig";
-import { activeStreamerGames, getStreamerState } from "../services/streamerGame";
+import { maxStreamerViewers, streamerModeEnabled } from "../services/streamerConfig";
 import { OVERLAY_TTL_MS, overlayLink, readOverlaySecret, signOverlayToken } from "../services/overlayToken";
 
 /** Base du front, comme le lien spectateur de T18 (gameStartAnnounce.ts). */
@@ -18,30 +16,9 @@ function frontBase(): string {
   return raw.replace(/\/+$/, "");
 }
 
-export type StreamerStartRefusal = { status: number; code: string; message: string };
-
-/**
- * Le lancement d'une partie streamer est-il permis ? Null si oui. Interrupteur
- * STREAMER_MODE, puis plafond de parties en meme temps sur le serveur.
- */
-export function streamerStartRefusal(roomCode: string): StreamerStartRefusal | null {
-  if (!streamerModeEnabled()) {
-    return { status: 403, code: "streamer_off", message: "Le mode streamer est fermé pour le moment." };
-  }
-  const live = getStreamerState(roomCode);
-  if (live && live.phase !== "GAME_OVER") {
-    return { status: 409, code: "room_locked", message: "La partie a déjà démarré" };
-  }
-  const others = activeStreamerGames().filter(code => code !== roomCode);
-  if (others.length >= maxStreamerGames()) {
-    return {
-      status: 503,
-      code: "streamer_full",
-      message: "Trop de lives en même temps sur Blindz. Réessaie dans quelques minutes.",
-    };
-  }
-  return null;
-}
+// Les garde-fous du lancement sont dans services/streamerAdmission.ts depuis
+// T63. Reexportes pour roomsController, qui changera son import a sa migration.
+export { streamerStartRefusal, type StreamerStartRefusal } from "../services/streamerAdmission";
 
 export const streamerController = {
   /** Lu par le front (carte « Avec ta communauté », lobby) : mode ouvert ou non. */

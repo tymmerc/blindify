@@ -5,7 +5,13 @@
  * une methode ici. Une implementation par mode (friendsRules.ts, eventRules.ts,
  * streamerRules.ts), choisie par le registre (registry.ts). La liste vient des
  * 26 comparaisons mesurees le 21/12 sur main b8a14eee : chaque membre sert au
- * moins une de ces lignes, rien de plus.
+ * moins une de ces lignes, rien de plus. Les lignes qui ne demandent que le
+ * moteur liront `engine` ; deux restent des exceptions (le repli sur friends a
+ * la creation d'une salle, la constante passee a handleStreamerGuess).
+ *
+ * hostAnswers et hostIsPresenterOnly ne sont pas l'inverse l'un de l'autre :
+ * l'hote streamer ne repond pas comme joueur de la salle (hostAnswers faux),
+ * sans etre pour autant un presentateur de table (hostIsPresenterOnly faux).
  *
  * Le parametre M laisse un test enregistrer un mode factice sans toucher au
  * type partage GameMode (voir tests/modes/quatriemeMode.spec.ts).
@@ -61,8 +67,11 @@ export interface GameModeRules<M extends string = GameMode> {
   /** Peut-on lancer la partie de cette salle maintenant ? Null si oui. */
   startRefusal(roomCode: string): ModeRefusal | null;
 
-  /** L'hote est-il un des joueurs qui repondent aux manches de la salle ? */
+  /** L'hote est-il un des joueurs qui repondent aux manches de la salle ? (tirage des joueurs au lancement) */
   hostAnswers(hostPlays: boolean): boolean;
+
+  /** L'hote presente-t-il sans jouer (ecran de table) ? Vrai seulement en event sans « Je joue aussi ». */
+  hostIsPresenterOnly(hostPlays: boolean): boolean;
 
   /** Le fournisseur note sur la partie, a partir de celui de l'hote. */
   sessionProvider(preferred: MusicProvider): ProviderFilter;
