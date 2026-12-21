@@ -452,7 +452,12 @@ describe("Deezer lent ou muet : le lancement reste borne", () => {
     inFlight.hangIf = title => title.includes("lent");
     const hote = await newGuest("lent");
     const invite = await newGuest("invite_lent");
-    await giveLibrary(hote, 50, 12, null, { mute: "lent" });
+    // Les 12 jouables ont un extrait en cache encore frais (sans signature, il
+    // n'expire pas) : ils passent avant toute recherche. Sans ca, le tirage au
+    // hasard pouvait donner que des « lent » au debut, le disjoncteur s'ouvrait
+    // avant le premier jouable et le lancement finissait en 400 (T65).
+    await giveLibrary(hote, 12, 12, "https://extraits.test/en-cache.mp3");
+    await giveLibrary(hote, 38, 0, null, { mute: "lent" });
     const code = await newRoom([hote, invite], 20);
 
     const started = await startRoom(code, hote);
