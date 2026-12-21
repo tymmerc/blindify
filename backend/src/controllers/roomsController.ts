@@ -20,12 +20,11 @@ import {
 import { startRoundAndBroadcast, stopGameTimers } from "../services/realtimeOrchestrator";
 import { firstRoundPrerollMs } from "../services/roundPacing";
 import { GameMode, type RoundTrack } from "../types/game";
+import { isKnownMode, modeRules } from "../modes/registry";
 import { initStreamerGame } from "../services/streamerOrchestrator";
-import { maxStreamerGames, streamerModeEnabled } from "../services/streamerConfig";
-import { activeStreamerGames, clearStreamerGame, hostStreamerState } from "../services/streamerGame";
+import { clearStreamerGame, hostStreamerState } from "../services/streamerGame";
 import { startTwitch } from "../services/streamerTwitch";
 import { cleanChannel } from "../services/twitchChat";
-import { streamerStartRefusal } from "./streamerController";
 import { activeLinkIds } from "./linksController";
 import { bySmallestLibrary, ownersAmong, PLAYS_TONIGHT } from "../services/userTracks";
 import {
@@ -267,8 +266,10 @@ export const roomsController = {
     const name = typeof req.body?.name === "string" ? req.body.name : null;
     const difficulty = typeof req.body?.difficulty === "string" ? req.body.difficulty : "normal";
     const modeInput = typeof req.body?.mode === "string" ? req.body.mode.toLowerCase() : null;
-    const mode: GameMode =
-      modeInput === GameMode.EVENT ? GameMode.EVENT : modeInput === GameMode.STREAMER ? GameMode.STREAMER : GameMode.FRIENDS;
+    // Exception T63 : un mode inconnu envoye par le client donne une partie
+    // entre amis, comme avant, plutot qu'une erreur du registre.
+    const mode: GameMode = isKnownMode(modeInput) ? modeInput : GameMode.FRIENDS;
+    const rules = modeRules(mode);
     const autoAdvance = Boolean(req.body?.autoAdvance);
     const maxPlayers = Number.isFinite(Number(req.body?.maxPlayers))
       ? Math.min(Math.max(Number(req.body.maxPlayers), 2), 16)
@@ -277,21 +278,17 @@ export const roomsController = {
       ? Math.min(Math.max(Number(req.body.questionCount), 5), 25)
       : 10;
 
-    // Interrupteur STREAMER_MODE=off (T5) : plus de nouvelle salle streamer.
-    if (mode === GameMode.STREAMER && !streamerModeEnabled()) {
-      fail(res, "streamer_off", "Le mode streamer est fermé pour le moment.", 403);
-      return;
-    }
-    // Serveur plein (STREAMER_MAX_GAMES) : on le dit avant que le streamer
-    // prepare son OBS, pas au clic sur Lancer.
-    if (mode === GameMode.STREAMER && activeStreamerGames().length >= maxStreamerGames()) {
-      fail(res, "streamer_full", "Trop de lives en même temps sur Blindz. Réessaie dans quelques minutes.", 503);
+    // Streamer (T5) : interrupteur STREAMER_MODE=off, puis serveur plein
+    // (STREAMER_MAX_GAMES), dit avant que le streamer prepare son OBS.
+    const creationRefusal = rules.creationRefusal();
+    if (creationRefusal) {
+      fail(res, creationRefusal.code, creationRefusal.message, creationRefusal.status);
       return;
     }
 
     const nickname = typeof req.body?.nickname === "string" ? req.body.nickname.trim().slice(0, 30) || null : null;
     // Event uniquement : l'hote joue-t-il (true) ou presente-t-il seulement (false) ?
-    const hostPlays = mode === GameMode.EVENT ? Boolean(req.body?.hostPlays) : false;
+    const hostPlays = rules.hostPlaysOption ? Boolean(req.body?.hostPlays) : false;
 
     const code = generateRoomCode();
     const { rows } = await pool.query(
@@ -347,8 +344,9 @@ export const roomsController = {
     // Salle streamer (T5) : son code est affiche sur le live. Le public joue
     // par /live ; personne d'autre que le streamer n'entre dans la salle (sa
     // musique alimenterait la partie, et la salle sert le corrige a ses membres).
-    if (room.mode === GameMode.STREAMER && room.host_user_id !== user.id) {
-      fail(res, "streamer_viewer", "Pour jouer pendant un live, passe par la page /live avec le code du stream.", 403);
+    const joinRefusal = modeRules(room.mode).joinRefusal(room.host_user_id === user.id);
+    if (joinRefusal) {
+      fail(res, joinRefusal.code, joinRefusal.message, joinRefusal.status);
       return;
     }
 
@@ -799,7 +797,7 @@ export const roomsController = {
     // face, le serveur refuse de lancer. Il peut passer joueur sans recreer la salle.
     const hostPlaysGiven = req.body?.hostPlays !== undefined;
     const hostPlays = typeof req.body?.hostPlays === "boolean" ? req.body.hostPlays : null;
-    if (hostPlaysGiven && (hostPlays === null || room.mode !== GameMode.EVENT)) {
+    if (hostPlaysGiven && (hostPlays === null || !modeRules(room.mode).hostPlaysOption)) {
       fail(res, "invalid_config", "Ce réglage n'existe que pour une partie autour d'une table.", 400);
       return;
     }
@@ -881,7 +879,7 @@ export const roomsController = {
         fail(res, "room_forbidden", "Seul l'hôte peut ramener tout le monde dans la salle.", 403);
         return;
       }
-      if (room.mode === GameMode.STREAMER) {
+      if (!modeRules(room.mode).canReturnToLobby) {
         fail(res, "mode_unsupported", "Pas de salle d'attente à retrouver dans ce mode.", 400);
         return;
       }
@@ -935,12 +933,13 @@ export const roomsController = {
     // Verifie avant tout tirage, pour ne rien laisser a moitie lance.
     const rawChannel = typeof req.body?.twitchChannel === "string" ? req.body.twitchChannel.trim() : "";
     const twitchChannel = rawChannel ? cleanChannel(rawChannel) : null;
-    if (room.mode === GameMode.STREAMER) {
-      const refusal = streamerStartRefusal(room.room_code);
-      if (refusal) {
-        fail(res, refusal.code, refusal.message, refusal.status);
-        return;
-      }
+    const rules = modeRules(room.mode);
+    const refusal = rules.startRefusal(room.room_code);
+    if (refusal) {
+      fail(res, refusal.code, refusal.message, refusal.status);
+      return;
+    }
+    if (rules.engine === "streamer") {
       if (rawChannel && !twitchChannel) {
         fail(res, "chaine_invalide", "Ce nom de chaîne Twitch n'est pas valable (3 à 25 lettres, chiffres ou _).", 400);
         return;
@@ -1019,11 +1018,9 @@ export const roomsController = {
       } // end else (game in progress)
     }
 
-    let provider: MusicProvider = preferredProvider ?? context.user.provider ?? "guest";
-    if ((room.mode === GameMode.EVENT || room.mode === GameMode.STREAMER) && provider !== "guest") {
-      // Host may be guest; fall back to pooled provider
-      provider = "any" as MusicProvider;
-    }
+    // Autour d'une table et en streamer, les bibliotheques sont melangees :
+    // la partie est notee « any », sauf pour un hote invite.
+    const provider = rules.sessionProvider(preferredProvider ?? context.user.provider ?? "guest") as MusicProvider;
     const autoAdvanceFlag =
       typeof req.body?.autoAdvance === "boolean" ? req.body.autoAdvance : room.auto_advance ?? false;
 
@@ -1042,9 +1039,11 @@ export const roomsController = {
       [room.id]
     );
     // Joueurs qui REPONDENT : le presentateur (event sans host_plays) et l'hote streamer sont exclus.
+    // host_plays peut etre NULL en base : NULL vaut « l'hote ne joue pas ».
+    const hostAnswers = rules.hostAnswers(Boolean(room.host_plays));
     const allPlayerIds = participantRows
       .map(p => p.user_id)
-      .filter(id => !((((room.mode === GameMode.EVENT && !room.host_plays) || room.mode === GameMode.STREAMER)) && id === room.host_user_id));
+      .filter(id => hostAnswers || id !== room.host_user_id);
     // Absents de la partie d'avant (T22) : pas repris, ni comme joueurs ni pour
     // leur musique. Ils reviennent d'un clic (« Je reviens »). Sauf s'il ne
     // restait pas assez de joueurs sans eux : l'hote relance avec eux.
@@ -1055,19 +1054,19 @@ export const roomsController = {
     const participantIds = keepAbsentees ? allPlayerIds : presentIds;
     const sittingOut = keepAbsentees ? new Set<number>() : absentIds;
 
-    // Contributeurs MUSIQUE : qui peut ramener la playlist. Autour d'une table, l'hote
-    // presentateur est le DJ : sa musique DOIT alimenter le pool meme s'il ne joue pas.
-    // Tout le monde present dans la room peut contribuer.
-    let musicContributorIds = room.mode === GameMode.EVENT
-      ? Array.from(new Set(participantRows.map(p => p.user_id))).filter(id => !sittingOut.has(id))
-      : participantIds;
+    // Contributeurs MUSIQUE : qui peut ramener la playlist. Entre amis, les joueurs.
+    // Autour d'une table, toute la salle : l'hote presentateur est le DJ, sa musique
+    // DOIT alimenter le pool meme s'il ne joue pas. Mode streamer (T5) : le public
+    // joue depuis /live, sans etre inscrit dans la salle. Seul l'hote (et sa
+    // musique) compte, d'ou pas de minimum de joueurs (minRoomPlayers a 0).
+    const musicContributorIds = rules.musicContributors({
+      hostUserId: room.host_user_id,
+      playerIds: participantIds,
+      memberIds: participantRows.map(p => p.user_id),
+      sittingOut,
+    });
 
-    // Mode streamer (T5) : le public joue depuis /live, sans etre inscrit dans
-    // la salle. Seul l'hote (et sa musique) compte : pas de minimum de joueurs.
-    const isStreamerRoom = room.mode === GameMode.STREAMER;
-    if (isStreamerRoom) musicContributorIds = [room.host_user_id];
-
-    if (!participantIds.length && !isStreamerRoom) {
+    if (!participantIds.length && rules.minRoomPlayers > 0) {
       fail(res, "no_participants", "Aucun joueur connecté pour lancer en mode événement", 400);
       return;
     }
@@ -1080,7 +1079,7 @@ export const roomsController = {
     const playersWithMusic = Number(musicRows[0]?.n ?? 0);
     // Assoupli : 2 joueurs minimum + au moins 1 playlist importee. Une seule personne
     // peut ramener la musique (pratique pour une partie autour d'une table).
-    if (participantIds.length < 2 && !isStreamerRoom) {
+    if (participantIds.length < rules.minRoomPlayers) {
       fail(res, "need_more_players", "Il faut au moins 2 joueurs pour lancer la partie.", 400);
       return;
     }
@@ -1360,7 +1359,7 @@ export const roomsController = {
     try {
       await client.query("BEGIN");
 
-      if (room.mode === GameMode.EVENT) {
+      if (rules.introOnFirstGame) {
         const { rows: prior } = await client.query<{ played: boolean }>(
           `SELECT EXISTS (
              SELECT 1 FROM game_sessions s JOIN multiplayer_rooms m ON m.room_code = s.room_code
@@ -1471,7 +1470,7 @@ export const roomsController = {
     // resultats recharge la playlist complete par /state en fin de partie.
     const publicTracks = normalizedTracks.map(t => hiddenTrackRow(t.round, t.type));
 
-    if (room.mode === GameMode.STREAMER) {
+    if (rules.engine === "streamer") {
       const subModeRaw = typeof req.body?.subMode === "string" ? req.body.subMode.toLowerCase() : "viewers_only";
       const subMode =
         subModeRaw === "duo"
@@ -1482,7 +1481,7 @@ export const roomsController = {
 
       // Plafond revu juste avant de creer la partie : le tirage des morceaux
       // ci-dessus prend plusieurs secondes, d'autres lancements ont pu passer.
-      const lateRefusal = streamerStartRefusal(room.room_code);
+      const lateRefusal = rules.startRefusal(room.room_code);
       if (lateRefusal) {
         // La partie existe deja en base : on la defait, la salle reste ouverte.
         await abortStartedGame(room, session.id, true);
@@ -1556,7 +1555,7 @@ export const roomsController = {
       bootstrapGameState({
         roomCode: room.room_code,
         hostUserId: room.host_user_id,
-        hostPlays: room.mode === GameMode.EVENT && room.host_plays === true,
+        hostPlays: rules.hostPlaysOption && room.host_plays === true,
         tableIntro,
         singleContributor,
         mode: session.mode as GameMode,
