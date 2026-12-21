@@ -11,6 +11,7 @@ import { emitStreamerState } from "./streamerChannels";
 import type { StreamerRound, StreamerSubMode } from "../types/streamer";
 import type { StreamerTimings } from "./streamerGame";
 import { GameMode } from "../types/game";
+import { rulesForStoredMode } from "../modes/registry";
 
 export function initStreamerGame(io: IOServer, params: {
   roomCode: string;
@@ -37,7 +38,7 @@ export function handleStreamerGuess(
   guess: { title?: string; artist?: string },
   mode: GameMode,
 ) {
-  if (mode !== GameMode.STREAMER) return;
+  if (rulesForStoredMode(mode).engine !== "streamer") return;
   const state = getStreamerState(roomCode);
   if (!state || state.hostUserId !== userId) return;
   recordStreamerGuess(io, roomCode, userId, guess);

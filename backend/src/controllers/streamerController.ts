@@ -9,6 +9,7 @@ import { logger } from "../utils/logger";
 import { validRoomCode } from "../utils/socketValidation";
 import { maxStreamerViewers, streamerModeEnabled } from "../services/streamerConfig";
 import { OVERLAY_TTL_MS, overlayLink, readOverlaySecret, signOverlayToken } from "../services/overlayToken";
+import { rulesForStoredMode } from "../modes/registry";
 
 /** Base du front, comme le lien spectateur de T18 (gameStartAnnounce.ts). */
 function frontBase(): string {
@@ -50,7 +51,7 @@ export const streamerController = {
         [code],
       );
       const room = rows[0];
-      if (!room || room.mode !== "streamer") {
+      if (!room || rulesForStoredMode(room.mode).engine !== "streamer") {
         fail(res, "room_not_found", "Salle introuvable", 404);
         return;
       }
