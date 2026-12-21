@@ -21,6 +21,7 @@ import { streamerModeEnabled } from "./streamerConfig";
 import { mediaRoom, mediaView, viewerView, viewersRoom } from "./streamerChannels";
 import { getStreamerState, recordViewerAnswer, refreshViewerCount, viewerSelfRoom } from "./streamerGame";
 import { getViewer, joinViewer, knownKey, ranks, viewerCount, viewerPresence, type ViewerJoinRefusal } from "./streamerViewers";
+import { rulesForStoredMode } from "../modes/registry";
 
 export type StreamerSocketRefusal =
   | "live_desactive"
@@ -116,7 +117,7 @@ async function authorizeOverlay(
     return { ok: false, code };
   };
   const room = roomCode ? await (deps.findRoom ?? lookupRoom)(roomCode) : null;
-  if (!roomCode || !room || room.mode !== "streamer") return fail("overlay_refuse");
+  if (!roomCode || !room || rulesForStoredMode(room.mode).engine !== "streamer") return fail("overlay_refuse");
   const secret = deps.overlaySecret === undefined ? readOverlaySecret() : deps.overlaySecret;
   if (!secret) return { ok: false, code: "overlay_desactive" };
   const check = verifyOverlayToken({ roomCode, roomId: room.id, token: hs.jeton, now }, secret);
@@ -139,7 +140,7 @@ async function authorizeLive(
     count(`live:${ipKey}`, now);
   }
   const room = roomCode ? await (deps.findRoom ?? lookupRoom)(roomCode) : null;
-  if (!roomCode || !room || room.mode !== "streamer") return { ok: false, code: "live_introuvable" };
+  if (!roomCode || !room || rulesForStoredMode(room.mode).engine !== "streamer") return { ok: false, code: "live_introuvable" };
   // Une salle finie et videe de la memoire n'accueille plus personne.
   if (room.status === "finished" && !getStreamerState(roomCode)) return { ok: false, code: "live_introuvable" };
   const joined = joinViewer(roomCode, { pseudo: hs.pseudo, key: hs.cle, ipKey }, now);
