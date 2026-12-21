@@ -8,7 +8,7 @@ jest.mock("../../src/services/gamePersistence", () => ({
 }));
 
 import { GameMode } from "../../src/types/game";
-import { isKnownMode, modeRules, UnknownGameModeError } from "../../src/modes/registry";
+import { isKnownMode, modeRules, rulesForStoredMode, UnknownGameModeError } from "../../src/modes/registry";
 import { bootstrapStreamerGame, clearAllStreamerGamesForTests } from "../../src/services/streamerGame";
 
 const env = { ...process.env };
@@ -53,6 +53,18 @@ describe("registre", () => {
     expect(isKnownMode(" event")).toBe(false);
     expect(isKnownMode("friends ")).toBe(false);
     expect(isKnownMode("")).toBe(false);
+  });
+});
+
+describe("mode lu en base (rulesForStoredMode)", () => {
+  it("un mode connu donne ses regles", () => {
+    for (const mode of Object.values(GameMode)) expect(rulesForStoredMode(mode)).toBe(modeRules(mode));
+  });
+
+  it("une valeur ancienne ou NULL se joue comme friends, sans erreur", () => {
+    for (const stored of ["radio", "", null, undefined, 3]) {
+      expect(rulesForStoredMode(stored)).toBe(modeRules(GameMode.FRIENDS));
+    }
   });
 });
 

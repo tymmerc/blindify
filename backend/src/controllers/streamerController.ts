@@ -16,10 +16,6 @@ function frontBase(): string {
   return raw.replace(/\/+$/, "");
 }
 
-// Les garde-fous du lancement sont dans services/streamerAdmission.ts depuis
-// T63. Reexportes pour roomsController, qui changera son import a sa migration.
-export { streamerStartRefusal, type StreamerStartRefusal } from "../services/streamerAdmission";
-
 export const streamerController = {
   /** Lu par le front (carte « Avec ta communauté », lobby) : mode ouvert ou non. */
   status(_req: Request, res: Response): void {
