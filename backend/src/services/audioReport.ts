@@ -3,6 +3,7 @@
 // en ecrit une ligne de journal `audio_round`, sans pseudo, sans IP, sans
 // identifiant de joueur. Rien en base.
 import type { GameState } from "./realtimeGame";
+import { rulesForStoredMode } from "../modes/registry";
 
 export const AUDIO_RESULTS = ["ok", "not_allowed", "error", "pending"] as const;
 export type AudioResult = (typeof AUDIO_RESULTS)[number];
@@ -97,7 +98,7 @@ export function handleAudioReport(roomCode: string, payload: unknown, ctx: Audio
     round: report.round,
     mode: state.mode,
     // Le role de l'appareil, pas la personne : l'ecran qui presente, l'hote qui joue, un joueur.
-    device: isHost ? (state.mode === "event" && !state.hostPlays ? "ecran" : "hote") : "joueur",
+    device: isHost ? (rulesForStoredMode(state.mode).hostIsPresenterOnly(Boolean(state.hostPlays)) ? "ecran" : "hote") : "joueur",
     result: report.result,
     running: !report.paused && report.advancing,
     paused: report.paused,

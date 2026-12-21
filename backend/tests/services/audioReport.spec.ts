@@ -144,6 +144,35 @@ describe("handleAudioReport", () => {
   });
 });
 
+describe("handleAudioReport : le role de l'appareil selon le mode (T63)", () => {
+  // ecran : l'hote qui presente seulement (autour d'une table, sans « Je joue aussi »,
+  // hostPlays absent compris) ; hote : l'hote qui joue ; joueur : tout autre membre.
+  // Un mode inconnu (etat restaure) se joue comme friends, sans erreur.
+  function deviceOf(userId: number, over: Partial<GameState>): unknown {
+    const { c, log, setState } = ctx({ userId });
+    setState(game(over));
+    expect(handleAudioReport("AB12CD", report(), c)).toBe("logged");
+    return log.mock.calls[0][1].device;
+  }
+
+  it.each([
+    ["event", false, "ecran"],
+    ["event", undefined, "ecran"],
+    ["event", true, "hote"],
+    ["friends", false, "hote"],
+    ["friends", undefined, "hote"],
+    ["streamer", false, "hote"],
+    ["quiz", false, "hote"],
+    ["quiz", undefined, "hote"],
+  ] as const)("hote, mode %j, hostPlays %s : %s", (mode, hostPlays, expected) => {
+    expect(deviceOf(1, { mode, hostPlays })).toBe(expected);
+  });
+
+  it.each(["event", "friends", "streamer", "quiz"])("un joueur, mode %j : joueur", mode => {
+    expect(deviceOf(2, { mode, hostPlays: false })).toBe("joueur");
+  });
+});
+
 describe("clientFamily", () => {
   it.each([
     [SAFARI_MAC, "Safari/Mac"],

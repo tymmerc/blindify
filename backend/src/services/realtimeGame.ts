@@ -14,6 +14,7 @@ import { roundPoints, type RoundPoints } from "./roundScoring";
 import { answerForMode, guessModeOrDefault, judgeForMode, type GuessMode } from "./guessMode";
 import { createBackupWriter, serializeGame, type RestoredGame } from "./gameBackup";
 import { onRedisReady } from "../config/redis";
+import { rulesForStoredMode } from "../modes/registry";
 
 export type Verdict = "correct" | "close" | "wrong";
 
@@ -432,7 +433,8 @@ export function getGameMode(roomCode: string): string | undefined {
 function playingPlayers(ctx: GameContext): PlayerState[] {
   const players = Object.values(ctx.state.players);
   // En event, l'hote presente (exclu) SAUF s'il a choisi "je joue aussi".
-  if (ctx.mode === "event" && ctx.state.hostUserId && !ctx.state.hostPlays) {
+  // hostPlays peut manquer (etat restaure) : Boolean() le compte comme « ne joue pas », comme `!hostPlays`.
+  if (ctx.state.hostUserId && rulesForStoredMode(ctx.mode).hostIsPresenterOnly(Boolean(ctx.state.hostPlays))) {
     return players.filter(p => p.userId !== ctx.state.hostUserId);
   }
   return players;
