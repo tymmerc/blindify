@@ -20,7 +20,7 @@ import {
 import { startRoundAndBroadcast, stopGameTimers } from "../services/realtimeOrchestrator";
 import { firstRoundPrerollMs } from "../services/roundPacing";
 import { GameMode, type RoundTrack } from "../types/game";
-import { isKnownMode, modeRules } from "../modes/registry";
+import { isKnownMode, modeRules, rulesForStoredMode } from "../modes/registry";
 import { initStreamerGame } from "../services/streamerOrchestrator";
 import { clearStreamerGame, hostStreamerState } from "../services/streamerGame";
 import { startTwitch } from "../services/streamerTwitch";
@@ -344,7 +344,7 @@ export const roomsController = {
     // Salle streamer (T5) : son code est affiche sur le live. Le public joue
     // par /live ; personne d'autre que le streamer n'entre dans la salle (sa
     // musique alimenterait la partie, et la salle sert le corrige a ses membres).
-    const joinRefusal = modeRules(room.mode).joinRefusal(room.host_user_id === user.id);
+    const joinRefusal = rulesForStoredMode(room.mode).joinRefusal(room.host_user_id === user.id);
     if (joinRefusal) {
       fail(res, joinRefusal.code, joinRefusal.message, joinRefusal.status);
       return;
@@ -797,7 +797,7 @@ export const roomsController = {
     // face, le serveur refuse de lancer. Il peut passer joueur sans recreer la salle.
     const hostPlaysGiven = req.body?.hostPlays !== undefined;
     const hostPlays = typeof req.body?.hostPlays === "boolean" ? req.body.hostPlays : null;
-    if (hostPlaysGiven && (hostPlays === null || !modeRules(room.mode).hostPlaysOption)) {
+    if (hostPlaysGiven && (hostPlays === null || !rulesForStoredMode(room.mode).hostPlaysOption)) {
       fail(res, "invalid_config", "Ce réglage n'existe que pour une partie autour d'une table.", 400);
       return;
     }
@@ -879,7 +879,7 @@ export const roomsController = {
         fail(res, "room_forbidden", "Seul l'hôte peut ramener tout le monde dans la salle.", 403);
         return;
       }
-      if (!modeRules(room.mode).canReturnToLobby) {
+      if (!rulesForStoredMode(room.mode).canReturnToLobby) {
         fail(res, "mode_unsupported", "Pas de salle d'attente à retrouver dans ce mode.", 400);
         return;
       }
@@ -933,7 +933,7 @@ export const roomsController = {
     // Verifie avant tout tirage, pour ne rien laisser a moitie lance.
     const rawChannel = typeof req.body?.twitchChannel === "string" ? req.body.twitchChannel.trim() : "";
     const twitchChannel = rawChannel ? cleanChannel(rawChannel) : null;
-    const rules = modeRules(room.mode);
+    const rules = rulesForStoredMode(room.mode);
     const refusal = rules.startRefusal(room.room_code);
     if (refusal) {
       fail(res, refusal.code, refusal.message, refusal.status);

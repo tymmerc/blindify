@@ -156,6 +156,17 @@ describe("entree dans une salle streamer", () => {
     expect(callsTo(/INSERT INTO room_participants/)).toEqual([]);
   });
 
+  it.each(["radio", null])("mode %s lu en base : le public entre, comme entre amis", async mode => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ id: 41, room_code: "ABC123", max_players: 12, status: "waiting", mode, host_user_id: HOST }] })
+      .mockResolvedValueOnce({ rows: [{ total: 1, self: 0 }] })
+      .mockResolvedValue({ rows: [] });
+    mockGetSessionContext.mockResolvedValue({ user: { id: 99, provider: "guest", username: "Ami" } });
+    const res = mockRes();
+    await roomsController.joinRoom(mockReq(), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
   it("le streamer lui-meme entre", async () => {
     streamerRoom();
     const res = mockRes();
@@ -165,7 +176,7 @@ describe("entree dans une salle streamer", () => {
 });
 
 describe("retour a la salle d'attente", () => {
-  function roomIs(mode: string) {
+  function roomIs(mode: string | null) {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ id: 41, room_code: "ABC123", host_user_id: HOST, status: "waiting", session_id: null, mode }] })
       .mockResolvedValue({ rows: [], rowCount: 1 });
@@ -179,7 +190,7 @@ describe("retour a la salle d'attente", () => {
     expect(errorCode(res)).toBe("mode_unsupported");
   });
 
-  it.each(["friends", "event"])("accepte en %s", async mode => {
+  it.each(["friends", "event", "radio", null])("accepte en %s", async mode => {
     roomIs(mode);
     const res = mockRes();
     await roomsController.backToLobby(mockReq(), res);
@@ -187,8 +198,34 @@ describe("retour a la salle d'attente", () => {
   });
 });
 
+describe("reglage « Je joue aussi » dans la salle d'attente", () => {
+  function roomIs(mode: string | null) {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ id: 41, host_user_id: HOST, status: "waiting", mode }] })
+      .mockResolvedValue({ rows: [], rowCount: 1 });
+  }
+  const hostPlaysUpdates = () => callsTo(/SET host_plays/);
+
+  it("accepte autour d'une table", async () => {
+    roomIs("event");
+    const res = mockRes();
+    await roomsController.updateConfig(mockReq({ hostPlays: true }), res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(hostPlaysUpdates()).toHaveLength(1);
+  });
+
+  it.each(["friends", "streamer", "radio", null])("refuse en %s, sans rien ecrire", async mode => {
+    roomIs(mode);
+    const res = mockRes();
+    await roomsController.updateConfig(mockReq({ hostPlays: true }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(errorCode(res)).toBe("invalid_config");
+    expect(hostPlaysUpdates()).toEqual([]);
+  });
+});
+
 describe("lancement : qui joue, qui ramene sa musique", () => {
-  type Room = { mode: string; host_plays?: boolean | null };
+  type Room = { mode: string | null; host_plays?: boolean | null };
 
   /**
    * Salle en attente, ces membres inscrits, aucune playlist : le lancement
@@ -225,6 +262,24 @@ describe("lancement : qui joue, qui ramene sa musique", () => {
     const res = await start();
     expect(errorCode(res)).toBe("need_more_music");
     expect(contributors()).toEqual([HOST, 8]);
+  });
+
+  it("entre amis, host_plays NULL : l'hote joue quand meme", async () => {
+    launch({ mode: "friends", host_plays: null }, [HOST, 8]);
+    const res = await start();
+    expect(errorCode(res)).toBe("need_more_music");
+    expect(contributors()).toEqual([HOST, 8]);
+  });
+
+  it.each(["radio", null])("mode %s lu en base : lance comme entre amis", async mode => {
+    launch({ mode, host_plays: null }, [HOST, 8]);
+    const res = await start({ provider: "deezer" });
+    expect(errorCode(res)).toBe("need_more_music");
+    expect(contributors()).toEqual([HOST, 8]);
+
+    mockQuery.mockClear();
+    launch({ mode }, [HOST]);
+    expect(errorCode(await start())).toBe("need_more_players");
   });
 
   it("entre amis seul : il faut 2 joueurs", async () => {

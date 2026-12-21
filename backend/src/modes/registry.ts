@@ -6,7 +6,7 @@
  * MODE_RULES. Un vrai 4e mode demande aussi le type partage (shared/src/game.ts
  * et ses deux copies), le front et la contrainte CHECK de game_feedback.mode.
  */
-import type { GameMode } from "../types/game";
+import { GameMode } from "../types/game";
 import type { GameModeRules } from "./gameModeRules";
 import { EventRules } from "./eventRules";
 import { FriendsRules } from "./friendsRules";
@@ -60,3 +60,11 @@ const registry = createModeRegistry<GameMode>(MODE_RULES);
 
 export const modeRules = registry.modeRules;
 export const isKnownMode = registry.isKnownMode;
+
+/**
+ * Les regles d'un mode lu en base (multiplayer_rooms.mode, sans CHECK). Une
+ * valeur ancienne ou NULL se jouait comme friends avant T63 : on garde ce repli.
+ */
+export function rulesForStoredMode(mode: unknown): GameModeRules {
+  return modeRules(isKnownMode(mode) ? mode : GameMode.FRIENDS);
+}
