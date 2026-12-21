@@ -90,7 +90,8 @@ export async function runRoom({ label, mode, hostPlays = false, players, rounds 
         if (refused?.reason !== "waiting") bad(`${late.name} : reponse pendant l'attente ${JSON.stringify(refused)}, attendu un refus "waiting"`)
       }
     }
-    const budget = rounds * (seconds + 12) * 1000 + 30000
+    // autour d'une table, 7 s d'explication precedent la 1re partie (tableIntroMs)
+    const budget = rounds * (seconds + 12) * 1000 + 30000 + (mode === "event" ? 10000 : 0)
     const active = () => bots.filter(b => !b.left && !b.isPresenter)
     while (Date.now() - t0 < budget && !bots.every(b => b.over || b.left)) await sleep(500)
     stats.duree_s = Math.round((Date.now() - t0) / 1000)
