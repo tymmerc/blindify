@@ -7,6 +7,8 @@
  *   joue pas ». Entre amis, en streamer, ou avec un mode inconnu, il en prend une.
  * - room:join : seul l'hote d'une salle streamer rejoint le canal de l'extrait.
  * - room:leave : l'hote streamer qui part donne le podium tout de suite.
+ * - game:answer : l'hote presentateur ne repond pas (presenter_only) ; il
+ *   repond s'il joue aussi, entre amis, ou avec un mode inconnu ou absent.
  * - host:kick : n'exclut un viewer que dans une salle streamer.
  *
  * Un mode inconnu ou NULL en base (colonne sans CHECK) se joue comme friends.
@@ -242,5 +244,60 @@ describe("host:kick : un viewer n'est exclu que dans une salle streamer", () => 
       expect(viewer.socket.connected).toBe(true);
       expect(viewer.events).not.toContain("live:error");
     }
+  });
+});
+
+describe("game:answer : l'hote presentateur ne repond pas", () => {
+  /** Une manche en cours avec l'hote parmi les joueurs : sans la regle, sa reponse serait notee. */
+  function startRoundWithHost(mode: string | undefined, hostPlays: boolean): void {
+    bootstrapGameState({
+      roomCode,
+      hostUserId: users[0].id,
+      hostPlays,
+      tracks: makeTracks(2),
+      participants: users.map(u => ({ userId: u.id, username: u.username, avatar: null })),
+      mode,
+      config: { roundDurationMs: 8000, autoAdvance: false },
+    });
+    startRoundAndBroadcast(server.io, roomCode);
+  }
+
+  function answer(c: GameClient): Promise<{ ok: boolean; reason?: string }> {
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("ack de game:answer absent")), 4000);
+      c.socket.emit("game:answer", { roomCode, guessTitle: "Titre", guessArtist: "Artiste" }, (res: { ok: boolean; reason?: string }) => {
+        clearTimeout(t);
+        resolve(res);
+      });
+    });
+  }
+
+  it.each<[string, string | undefined, boolean, boolean]>([
+    ["autour d'une table, sans « Je joue aussi »", "event", false, false],
+    ["autour d'une table, avec « Je joue aussi »", "event", true, true],
+    ["entre amis", "friends", false, true],
+    ["mode inconnu", "inconnu", false, true],
+    ["mode absent au demarrage", undefined, false, true],
+  ])("%s", async (_label, mode, hostPlays, accepted) => {
+    await setRoom(mode ?? null, hostPlays);
+    startRoundWithHost(mode, hostPlays);
+    const host = await connect(users[0]);
+    const res = await answer(host);
+    if (accepted) {
+      expect(res).toEqual({ ok: true });
+      expect(getGameState(roomCode)?.players[users[0].id]?.hasAnswered).toBe(true);
+      expect(host.errors).toHaveLength(0);
+    } else {
+      expect(res).toEqual({ ok: false, reason: "presenter_only" });
+      expect(getGameState(roomCode)?.players[users[0].id]?.hasAnswered).toBe(false);
+      await waitFor(() => host.errors.length === 1, 4000, "room:error du presentateur");
+    }
+  });
+
+  it("autour d'une table sans « Je joue aussi », un joueur qui n'est pas l'hote repond", async () => {
+    await setRoom("event", false);
+    startRoundWithHost("event", false);
+    const other = await connect(users[1]);
+    expect(await answer(other)).toEqual({ ok: true });
   });
 });

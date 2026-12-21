@@ -588,9 +588,10 @@ export function registerSocketHandlers(io: Server, lastKnownUsername: Map<number
         // If this player was marked disconnected, clear it since they're clearly online
         markReconnected(roomCode, currentUser.id);
         const state = getRealtimeState(roomCode);
-        // En event, l'hote ne peut repondre QUE s'il a choisi "je joue aussi".
+        // L'hote presentateur (event sans « je joue aussi ») ne repond pas.
+        // Mode inconnu ou absent : regles de friends, l'hote repond.
         const gameMode = getGameMode(roomCode);
-        if (gameMode === "event" && state?.hostUserId === currentUser.id && !(state as any)?.hostPlays) {
+        if (state?.hostUserId === currentUser.id && rulesForStoredMode(gameMode).hostIsPresenterOnly(Boolean(state?.hostPlays))) {
           emitRoomError(socket, roomCode, "L'hôte présente seulement sur cette partie.");
           ack?.({ ok: false, reason: "presenter_only" });
           return;
