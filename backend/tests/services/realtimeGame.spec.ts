@@ -595,6 +595,44 @@ describe("allAnswerablePlayers - event mode", () => {
 
 });
 
+describe("allAnswerablePlayers - qui joue selon le mode (T63)", () => {
+  // L'hote (1) presente seulement autour d'une table, sans « Je joue aussi ».
+  // hostPlays absent (etat restaure d'une ancienne copie) compte comme « ne joue pas ».
+  // Un mode inconnu se joue comme friends, sans erreur.
+  function playersOf(mode: string, hostPlays: boolean | undefined): number[] {
+    clearGame(ROOM);
+    bootstrapGameState({
+      roomCode: ROOM,
+      hostUserId: 1,
+      hostPlays: false,
+      tracks: makeTracks(3),
+      participants: [
+        { userId: 1, username: "Host" },
+        { userId: 2, username: "Player2" },
+        { userId: 3, username: "Player3" },
+      ],
+      mode,
+    });
+    // bootstrap met false par defaut : on pose la valeur voulue sur l'etat vivant.
+    getGameState(ROOM)!.hostPlays = hostPlays;
+    return allAnswerablePlayers(ROOM).map(p => p.userId);
+  }
+
+  it.each([
+    ["event", false, [2, 3]],
+    ["event", undefined, [2, 3]],
+    ["event", true, [1, 2, 3]],
+    ["friends", false, [1, 2, 3]],
+    ["friends", undefined, [1, 2, 3]],
+    ["streamer", false, [1, 2, 3]],
+    ["streamer", undefined, [1, 2, 3]],
+    ["quiz", false, [1, 2, 3]],
+    ["", undefined, [1, 2, 3]],
+  ] as const)("mode %j, hostPlays %s : joueurs %j", (mode, hostPlays, expected) => {
+    expect(playersOf(mode, hostPlays)).toEqual(expected);
+  });
+});
+
 describe("upsertPlayer / removePlayer", () => {
   beforeEach(() => setupGame());
 
