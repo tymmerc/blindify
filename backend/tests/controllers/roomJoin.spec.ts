@@ -26,7 +26,8 @@ import { getSessionContext } from "../../src/utils/session";
 const mockQuery = pool.query as jest.Mock;
 const mockGetSessionContext = getSessionContext as jest.Mock;
 
-const ROOM = { id: 41, room_code: "ABC123", max_players: 2, status: "waiting" };
+// mode et host_user_id : la vraie requete les lit toujours (regles du mode, T63).
+const ROOM = { id: 41, room_code: "ABC123", max_players: 2, status: "waiting", mode: "friends", host_user_id: 3 };
 
 function mockReq(): Request {
   return { params: { code: "abc123" }, body: { nickname: "Lea" }, headers: {}, session: {} } as unknown as Request;

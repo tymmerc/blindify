@@ -287,6 +287,31 @@ describe("explication autour d'une table : 1re partie de la salle seulement (24/
   });
 });
 
+// T63 : le fournisseur note sur la partie vient des regles du mode
+// (sessionProvider). Autour d'une table, les bibliotheques sont melangees.
+describe("fournisseur note sur la partie (T63)", () => {
+  async function sessionProvider(code: string): Promise<string | null> {
+    const { rows } = await pool.query<{ source_provider: string | null }>(
+      `SELECT s.source_provider FROM game_sessions s JOIN multiplayer_rooms m ON m.session_id = s.id WHERE m.room_code = $1`,
+      [code],
+    );
+    return rows[0]?.source_provider ?? null;
+  }
+
+  it.each([
+    ["friends", "deezer", "deezer"],
+    ["event", "deezer", "any"],
+    ["event", "guest", "guest"],
+  ])("%s, hote %s : %s", async (mode, provider, expected) => {
+    const code = await newRoom([hote, invite]);
+    // L'hote joue aussi : deux joueurs suffisent pour lancer autour d'une table.
+    await pool.query(`UPDATE multiplayer_rooms SET mode = $2, host_plays = TRUE WHERE room_code = $1`, [code, mode]);
+    const reply = await call(roomsController.startGame, hote, { params: { code }, body: { provider } });
+    expect(reply.status).toBe(200);
+    expect(await sessionProvider(code)).toBe(expected);
+  });
+});
+
 describe("revenir a la salle apres une partie (T40)", () => {
   const backToLobby = (code: string, userId: number, body?: unknown) => call(roomsController.backToLobby, userId, { params: { code }, body });
 
