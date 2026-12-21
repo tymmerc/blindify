@@ -65,6 +65,7 @@ import {
   streamerSocketOf,
 } from "./services/streamerSockets";
 import { GameMode } from "./types/game";
+import { rulesForStoredMode } from "./modes/registry";
 import { relayDiscordHost } from "./services/hostRelay";
 import { logger } from "./utils/logger";
 import {
@@ -437,8 +438,10 @@ export function registerSocketHandlers(io: Server, lastKnownUsername: Map<number
       // Clear disconnected flag when player reconnects
       markReconnected(roomCode, currentUser.id);
       // En mode event, l'hote est present-only SAUF s'il a choisi "je joue aussi".
+      // host_plays peut etre NULL en base : `=== true` le compte comme « ne joue pas ».
+      const roomRules = rulesForStoredMode(access.room.mode);
       const isEventPresenterOnly =
-        access.room.mode === "event" && access.room.host_plays !== true && access.room.host_user_id === currentUser.id;
+        roomRules.hostIsPresenterOnly(access.room.host_plays === true) && access.room.host_user_id === currentUser.id;
       if (access.isHost) setHostConnected(roomCode, true);
       if (!isEventPresenterOnly) {
         // Pendant une manche, un nouveau venu attend la suivante (T19) ; un
@@ -484,7 +487,7 @@ export function registerSocketHandlers(io: Server, lastKnownUsername: Map<number
       // elle reprend tout de suite, sans attendre le prochain passage du filet.
       checkIdleGame(io, roomCode);
       sendStateToSocket(roomCode);
-      if (access.room.mode === GameMode.STREAMER && access.isHost) joinStreamerMedia(roomCode);
+      if (roomRules.engine === "streamer" && access.isHost) joinStreamerMedia(roomCode);
       // « 👀 1 spectateur » : le joueur qui arrive (ou revient) sait tout de suite.
       socket.emit(SPECTATORS_EVENT, spectatorCountPayload(io, roomCode));
 
@@ -520,7 +523,7 @@ export function registerSocketHandlers(io: Server, lastKnownUsername: Map<number
         serverTimestamp: Date.now(),
       });
       broadcastState(io, roomCode);
-      if (access.isHost && access.room.mode === GameMode.STREAMER) {
+      if (access.isHost && rulesForStoredMode(access.room.mode).engine === "streamer") {
         // « Quitter » de l'hote streamer : podium tout de suite, pas d'attente.
         socket.leave(mediaRoom(roomCode));
         endStreamerGame(io, roomCode);
@@ -1053,7 +1056,7 @@ export function registerSocketHandlers(io: Server, lastKnownUsername: Map<number
       const viewerId = typeof payload?.viewerId === "string" && /^[A-Za-z0-9_-]{1,16}$/.test(payload.viewerId) ? payload.viewerId : null;
       if (!roomCode || !viewerId || !allowEvent(socket.id, "host:kick", 20, 10_000)) return;
       const access = await requireRoomAccess(roomCode, currentUser.id);
-      if (!access?.isHost || access.room.mode !== GameMode.STREAMER) return;
+      if (!access?.isHost || rulesForStoredMode(access.room.mode).engine !== "streamer") return;
       if (kickViewer(io, roomCode, viewerId)) logger.info("streamer_viewer_exclu", { roomCode });
     });
 
