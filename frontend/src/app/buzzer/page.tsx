@@ -160,12 +160,13 @@ function BuzzerContent() {
 
   useEffect(() => {
     if (phase !== "answering") return
-    setAnswerLeft(ANSWER_SECONDS)
+    let left = ANSWER_SECONDS
+    setAnswerLeft(left)
     const id = setInterval(() => {
-      setAnswerLeft(left => {
-        if (left <= 1) { clearInterval(id); submitRef.current?.() }
-        return left - 1
-      })
+      left -= 1
+      setAnswerLeft(left)
+      // Hors du setter : React peut rejouer un setter, les points compteraient double.
+      if (left <= 0) { clearInterval(id); submitRef.current?.() }
     }, 1000)
     return () => clearInterval(id)
   }, [phase])
