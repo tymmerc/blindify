@@ -31,6 +31,11 @@ const NORMALIZE_SUBS: Record<string, string> = {
   "@": "a",
   "\u20ac": "e",
   "&": "and",
+  // Lettres que NFD ne decompose pas : « coeur » pour « Cœur ».
+  "\u0153": "oe",
+  "\u00e6": "ae",
+  "\u00f8": "o",
+  "\u00df": "ss",
 };
 
 // Apostrophes droite, typographiques, accent grave et apostrophe modificative.
@@ -54,7 +59,13 @@ function normalize(text: string, mode: ApostropheMode = "split"): string {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
-  const replaced = folded.replace(/[@$€&]/g, char => NORMALIZE_SUBS[char] ?? " ");
+  const replaced = folded
+    // « HAINE&SEX » se lit en deux mots, comme il se tape. « S&M » reste colle :
+    // des lettres seules se confondraient avec n'importe quel petit mot.
+    .replace(/([a-z\u0153]{3})&(?=[a-z\u0153]{3})/g, "$1 and ")
+    .replace(/[@$€&\u0153\u00e6\u00f8\u00df]/g, char => NORMALIZE_SUBS[char] ?? " ")
+    // « P!nk » se tape « pink ». Un ! en fin de mot reste une ponctuation.
+    .replace(/([a-z])!(?=[a-z])/g, "$1i");
   return replaced.replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
 
@@ -202,16 +213,40 @@ function titleEndings(title: string): Variant[] {
   return endings;
 }
 
+const PARENTHESES = /\(.*?\)|\[.*?\]/g;
+// Parentheses qui decrivent l'enregistrement, pas la chanson : « remix » ou
+// « radio edit » tapes seuls ne doivent jamais valider un titre.
+const NOT_A_TITLE =
+  /\d|\b(feat|ft|featuring|with|avec|vs|from|de la|du film|bande|version|edit|edition|mix|remix|rework|remaster(ed)?|remasterise|live|acoustic|acoustique|instrumental|interlude|extended|original|soundtrack|part|pt|bonus|deluxe|prod|cover|reprise|demo|session|slowed|sped|reverb|explicit|single|album|karaoke|official|audio|video)\b/;
+
+/**
+ * Deuxieme titre donne entre parentheses : « Dirty Cash (Money Talks) », « Afro
+ * Trap Pt. 7 (La puissance) ». Deux mots au moins, dont un de 4 lettres, et pas
+ * les noms des artistes.
+ */
+function parenthesisTitles(title: string, artist: string): string[] {
+  const artistWords = new Set(tokenize(artist));
+  return (title.match(PARENTHESES) ?? [])
+    .map(part => part.slice(1, -1).trim())
+    .filter(part => {
+      const words = tokenize(part);
+      if (words.length < 2 || !words.some(word => word.length >= 4)) return false;
+      return !NOT_A_TITLE.test(normalize(part)) && !words.every(word => artistWords.has(word));
+    });
+}
+
 /**
  * Variantes acceptees d'un TITRE : le titre complet, le titre "de base" sans
  * les parentheses/crochets ni les suffixes " - Radio Edit" & co, chaque moitie
- * d'un mashup « A x B », et les fins de ces titres (titleEndings).
+ * d'un mashup « A x B » ou d'un double titre « A / B », le titre donne entre
+ * parentheses, et les fins de ces titres (titleEndings).
  * "Chocolat (feat. Awa Imani)" -> taper "chocolat" suffit.
  */
-function titleVariants(title: string): Variant[] {
+function titleVariants(title: string, artist: string): Variant[] {
   const stripped = title
-    .replace(/\(.*?\)|\[.*?\]/g, " ")
+    .replace(PARENTHESES, " ")
     .split(" - ")[0]
+    .replace(/\s(feat|ft|featuring)\b\.?\s.*$/i, "")
     .trim();
   const base = stripped || title;
   // « Carnival x Fein » : chaque morceau du mashup compte seul. Un x en bout de
@@ -220,15 +255,29 @@ function titleVariants(title: string): Variant[] {
     .split(/\s+[x\u00d7]\s+/i)
     .map(part => part.trim())
     .filter(part => part.length > 1);
+  // « Mayonaka no Door / Stay With Me » : deux titres. Une moitie de moins de
+  // 4 lettres (« 1€ / 1Eu ») se confondrait avec n'importe quel petit mot.
+  const doubleTitle = base
+    .split(/\s+\/\s+/)
+    .map(part => part.trim())
+    .filter(part => part !== base && letterCount(tokenize(part)) >= 4);
   const bases = [base, ...(mashupParts.length > 1 ? mashupParts : [])];
   const variants: Variant[] = [...new Set([title, ...bases])].map(text => ({ text, maxTypos: 2 }));
+  // titleWords : sans lui, « king vamp » validait « (King Kong) ».
+  for (const text of [...doubleTitle, ...parenthesisTitles(title, artist)]) {
+    variants.push({ text, maxTypos: 1, titleWords: title });
+  }
   for (const b of bases) variants.push(...titleEndings(b));
   return variants;
 }
 
+const ARTIST_PREFIX = /^(the|les|le|la|ms\.?|mr\.?|mrs\.?)\s+/i;
+
 /**
  * Variantes acceptees d'un ARTISTE : la liste complete, et chaque artiste seul.
  * "Naza, Awa Imani" -> "naza" valide, "awa imani" aussi (le feat compte).
+ * Chacun aussi sans son article (« beatles » pour « The Beatles ») et sans un
+ * numero a virgule (« la mano » pour « La Mano 1.9 »).
  */
 function artistVariants(artist: string): Variant[] {
   const variants = [artist];
@@ -239,7 +288,15 @@ function artistVariants(artist: string): Variant[] {
   for (const p of parts) {
     if (p.toLowerCase() !== artist.toLowerCase()) variants.push(p);
   }
-  return variants.map(text => ({ text, maxTypos: 2 }));
+  const shorter: Variant[] = [];
+  for (const name of variants) {
+    const noVersion = name.replace(/\s+\d+\.\d+$/, "");
+    if (noVersion !== name) shorter.push({ text: noVersion, maxTypos: 1 });
+    const noPrefix = name.replace(ARTIST_PREFIX, "");
+    // Nom court une fois raccourci (« The Who ») : aucune faute, sinon « why » passerait.
+    if (noPrefix !== name && noPrefix.length > 1) shorter.push({ text: noPrefix, maxTypos: noPrefix.length <= 4 ? 0 : 1 });
+  }
+  return [...variants.map(text => ({ text, maxTypos: 2 })), ...shorter];
 }
 
 export function evaluateGuessDetail(
@@ -258,7 +315,7 @@ export function evaluateGuessDetail(
     const artistInput = separateArtist?.trim() ?? "";
     const guessProvided = titleInput.length > 0 || artistInput.length > 0;
 
-    const titleVars = titleVariants(track.title);
+    const titleVars = titleVariants(track.title, track.artist);
     const artistVars = artistVariants(track.artist);
 
     const matchesAnyVariant = (input: string, variants: Variant[]): boolean =>
@@ -291,7 +348,7 @@ export function evaluateGuessDetail(
   const anyVariant = (variants: Variant[], otherWords: string): boolean =>
     guessProvided && variants.some(variant => matchesVariant(guess, variant, otherWords));
 
-  const matchedTitle = anyVariant(titleVariants(track.title), track.artist);
+  const matchedTitle = anyVariant(titleVariants(track.title, track.artist), track.artist);
   const matchedArtist = anyVariant(artistVariants(track.artist), track.title);
 
   let verdict: Verdict = "wrong";
