@@ -163,17 +163,18 @@ function BuzzerContent() {
     setAnswerLeft(ANSWER_SECONDS)
     const id = setInterval(() => {
       setAnswerLeft(left => {
-        if (left <= 1) { clearInterval(id); submitRef.current?.(true) }
+        if (left <= 1) { clearInterval(id); submitRef.current?.() }
         return left - 1
       })
     }, 1000)
     return () => clearInterval(id)
   }, [phase])
 
-  const submitRef = useRef<((timeout?: boolean) => void) | null>(null)
-  submitRef.current = (timeout = false) => {
+  const submitRef = useRef<(() => void) | null>(null)
+  // Aussi appele a la fin du temps : ce qui est tape compte, un champ vide vaut "faux".
+  submitRef.current = () => {
     if (phaseRef.current !== "answering" || answerer === null || !track) return
-    const verdict = timeout ? "wrong" : evaluateGuessDetail("", track, guessTitle, guessArtist).verdict
+    const verdict = evaluateGuessDetail("", track, guessTitle, guessArtist).verdict
     setGuessTitle("")
     setGuessArtist("")
     if (verdict === "wrong") {

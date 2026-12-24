@@ -119,6 +119,9 @@ type Props = {
 
 type Phase = "guessing" | "locked" | "reveal"
 
+/** Avance de l'envoi automatique sur la fin du chrono : le temps que la reponse arrive au serveur. */
+const AUTO_SUBMIT_BEFORE_MS = 1000
+
 export function MultiplayerGameClient({
   user,
   state,
@@ -641,6 +644,22 @@ export function MultiplayerGameClient({
     setJustSubmitted(true)
     onAnswer(guessTitle.trim(), guessArtist.trim(), sourceGuess)
   }
+
+  // Fin du temps : ce qui est deja tape part tout seul, comme en solo, meme s'il
+  // manque le titre ou l'artiste (avis d'un joueur, 24/12). Rien de tape : rien
+  // n'est envoye. Une fois par manche (cle = son depart), sinon un refus du
+  // serveur le ferait renvoyer en boucle.
+  const autoSentRef = useRef<number | null>(null)
+  const startAt = state?.timing?.startAt ?? null
+  const revealAt = state?.timing?.revealAt ?? null
+  const hasDraft = hasInput || sourceGuess !== null
+  const timeAlmostUp = revealAt !== null && clock >= revealAt - AUTO_SUBMIT_BEFORE_MS
+  useEffect(() => {
+    if (!timeAlmostUp || !hasDraft || !isPlaying || state?.paused || autoSentRef.current === startAt) return
+    autoSentRef.current = startAt
+    handleSubmit()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handleSubmit change a chaque rendu.
+  }, [timeAlmostUp, hasDraft, isPlaying, state?.paused, startAt])
 
   // "Je sais pas" : envoie une reponse vide. Le serveur marque le joueur comme
   // ayant repondu -> des que tout le monde a tranche, le reveal part sans

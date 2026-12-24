@@ -832,6 +832,195 @@
    "title": "Supermassive Black Hole",
    "artist": "Muse",
    "verdict": "close"
+  },
+  {
+   "field": "title",
+   "guess": "coeur blanc",
+   "title": "Cœur Blanc",
+   "artist": "2beingBang",
+   "accepted": true
+  },
+  {
+   "field": "title",
+   "guess": "elle ma soeur",
+   "title": "ELLE & MA SŒUR",
+   "artist": "KLM",
+   "accepted": true
+  },
+  {
+   "field": "title",
+   "guess": "haine et sex",
+   "title": "HAINE&SEX",
+   "artist": "Gazo",
+   "accepted": true
+  },
+  {
+   "field": "title",
+   "guess": "stay with me",
+   "title": "Mayonaka no Door / Stay With Me",
+   "artist": "Miki Matsubara",
+   "accepted": true
+  },
+  {
+   "field": "title",
+   "guess": "money",
+   "title": "Dans La Chambre / Money",
+   "artist": "L2B, Franglish",
+   "accepted": true
+  },
+  {
+   "field": "title",
+   "guess": "money talks",
+   "title": "Dirty Cash (Money Talks)",
+   "artist": "PAWSA, The Adventures Of Stevie V",
+   "accepted": true
+  },
+  {
+   "field": "title",
+   "guess": "la puissance",
+   "title": "Afro Trap Pt. 7 (La puissance)",
+   "artist": "MHD",
+   "accepted": true
+  },
+  {
+   "field": "title",
+   "guess": "afro trap king kong",
+   "title": "Afro Trap Part. 11 (King Kong)",
+   "artist": "MHD",
+   "accepted": true
+  },
+  {
+   "field": "title",
+   "guess": "guess",
+   "title": "Guess featuring billie eilish",
+   "artist": "Charli xcx, Billie Eilish",
+   "accepted": true
+  },
+  {
+   "field": "title",
+   "guess": "king vamp",
+   "title": "Afro Trap Part. 11 (King Kong)",
+   "artist": "MHD",
+   "accepted": false
+  },
+  {
+   "field": "title",
+   "guess": "say my name",
+   "title": "Mayonaka no Door / Stay With Me",
+   "artist": "Miki Matsubara",
+   "accepted": false
+  },
+  {
+   "field": "title",
+   "guess": "je le sens",
+   "title": "1€ / 1Eu",
+   "artist": "PLK",
+   "accepted": false
+  },
+  {
+   "field": "title",
+   "guess": "radio edit",
+   "title": "Starlight (Radio Edit)",
+   "artist": "The Supermen Lovers",
+   "accepted": false
+  },
+  {
+   "field": "title",
+   "guess": "french version",
+   "title": "In The Stars (French Version)",
+   "artist": "Benson Boone",
+   "accepted": false
+  },
+  {
+   "field": "title",
+   "guess": "shawn mendes camila cabello",
+   "title": "The Christmas Song (Shawn Mendes & Camila Cabello)",
+   "artist": "Shawn Mendes, Camila Cabello",
+   "accepted": false
+  },
+  {
+   "field": "title",
+   "guess": "i hate my jobs",
+   "title": "S&M",
+   "artist": "Rihanna",
+   "accepted": false
+  },
+  {
+   "field": "artist",
+   "guess": "coeur de pirate",
+   "title": "Comme des enfants",
+   "artist": "Cœur De Pirate",
+   "accepted": true
+  },
+  {
+   "field": "artist",
+   "guess": "borns",
+   "title": "Electric Love",
+   "artist": "BØRNS",
+   "accepted": true
+  },
+  {
+   "field": "artist",
+   "guess": "pink",
+   "title": "So What",
+   "artist": "P!nk",
+   "accepted": true
+  },
+  {
+   "field": "artist",
+   "guess": "beatles",
+   "title": "Hey Jude",
+   "artist": "The Beatles",
+   "accepted": true
+  },
+  {
+   "field": "artist",
+   "guess": "jackson 5",
+   "title": "I Want You Back",
+   "artist": "The Jackson 5",
+   "accepted": true
+  },
+  {
+   "field": "artist",
+   "guess": "cowboys fringants",
+   "title": "L'Amérique pleure",
+   "artist": "Les Cowboys Fringants",
+   "accepted": true
+  },
+  {
+   "field": "artist",
+   "guess": "lauryn hill",
+   "title": "Killing Me Softly With His Song",
+   "artist": "Fugees, Ms. Lauryn Hill",
+   "accepted": true
+  },
+  {
+   "field": "artist",
+   "guess": "lamano",
+   "title": "EL GEMANO",
+   "artist": "Genezio, La Mano 1.9",
+   "accepted": true
+  },
+  {
+   "field": "artist",
+   "guess": "why",
+   "title": "My Generation",
+   "artist": "The Who",
+   "accepted": false
+  },
+  {
+   "field": "artist",
+   "guess": "the",
+   "title": "Hey Jude",
+   "artist": "The Beatles",
+   "accepted": false
+  },
+  {
+   "field": "artist",
+   "guess": "maroon",
+   "title": "Sugar",
+   "artist": "Maroon 5",
+   "accepted": false
   }
  ]
 }
