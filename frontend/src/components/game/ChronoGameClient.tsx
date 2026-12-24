@@ -70,6 +70,11 @@ export function ChronoGameClient({ tracks, durationSeconds, onGameComplete }: Ch
   const trackStartRef = useRef<number>(0)
   const titleInputRef = useRef<HTMLInputElement>(null)
   const finishedRef = useRef(false)
+  // Morceau deja compte par « Valider » (son flash dure encore) : le chrono qui
+  // tombe a ce moment ne doit pas le compter une deuxieme fois.
+  const countedIndexRef = useRef<number | null>(null)
+  // Fin du chrono : ce qui est tape compte sans validation (avis d'un joueur, 24/12).
+  const scoreTypedRef = useRef<() => void>(() => {})
 
   const currentTrack = tracks[currentIndex] ?? null
 
@@ -144,6 +149,7 @@ export function ChronoGameClient({ tracks, durationSeconds, onGameComplete }: Ch
     if (finishedRef.current) return
     finishedRef.current = true
 
+    scoreTypedRef.current()
     audioManager.stop("game_over", AUDIO_OWNER)
     if (timerRef.current) {
       clearInterval(timerRef.current)
@@ -176,19 +182,12 @@ export function ChronoGameClient({ tracks, durationSeconds, onGameComplete }: Ch
     }, FLASH_DURATION_MS)
   }, [advanceToNext])
 
-  const handleSubmit = useCallback((e: FormEvent) => {
-    e.preventDefault()
-    if (phase !== "playing" || !currentTrack) return
-
+  // Compte un titre ou un artiste trouves. Rend le verdict, ou null si ce morceau est deja compte.
+  const countGuess = useCallback(() => {
+    if (!currentTrack || countedIndexRef.current === currentIndex) return null
     const result = evaluateGuessDetail("", currentTrack, guessTitle, guessArtist)
-
-    if (result.verdict === "wrong") {
-      playWrongSound()
-      setFlash("red")
-      setTimeout(() => setFlash(null), FLASH_DURATION_MS)
-      // Stay on same track, don't advance
-      return
-    }
+    if (result.verdict === "wrong") return result.verdict
+    countedIndexRef.current = currentIndex
 
     const reactionMs = Date.now() - trackStartRef.current
     const scoreResult = computeScore({
@@ -204,20 +203,42 @@ export function ChronoGameClient({ tracks, durationSeconds, onGameComplete }: Ch
     setPoints(prev => prev + scoreResult.gained)
 
     if (result.verdict === "correct") {
-      playCorrectSound()
       const newStreak = streak + 1
       setStreak(newStreak)
       setBestStreak(prev => Math.max(prev, newStreak))
       setCorrect(prev => prev + 1)
-      showFlash("green")
     } else {
       // close — partial match
-      playPartialSound()
       setStreak(0)
       setCorrect(prev => prev + (result.matchedTitle ? 1 : 0))
+    }
+    return result.verdict
+  }, [currentTrack, currentIndex, guessTitle, guessArtist, streak])
+
+  scoreTypedRef.current = () => {
+    if (guessTitle.trim() || guessArtist.trim()) countGuess()
+  }
+
+  const handleSubmit = useCallback((e: FormEvent) => {
+    e.preventDefault()
+    if (phase !== "playing") return
+
+    const verdict = countGuess()
+    if (verdict === "wrong") {
+      playWrongSound()
+      setFlash("red")
+      setTimeout(() => setFlash(null), FLASH_DURATION_MS)
+      // Stay on same track, don't advance
+      return
+    }
+    if (verdict === "correct") {
+      playCorrectSound()
+      showFlash("green")
+    } else if (verdict === "close") {
+      playPartialSound()
       showFlash("yellow")
     }
-  }, [phase, currentTrack, guessTitle, guessArtist, streak, showFlash])
+  }, [phase, countGuess, showFlash])
 
   const handleSkip = useCallback(() => {
     if (phase !== "playing") return
