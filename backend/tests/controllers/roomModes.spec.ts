@@ -28,6 +28,17 @@ import { roomsController } from "../../src/controllers/roomsController";
 import { pool } from "../../src/config/db";
 import { getSessionContext } from "../../src/utils/session";
 import { bootstrapStreamerGame, clearAllStreamerGamesForTests } from "../../src/services/streamerGame";
+import {
+  ABSENT_AFTER_MISSED_ROUNDS,
+  bootstrapGameState,
+  clearGame,
+  forgetRoomAbsence,
+  getGameState,
+  recordAnswer,
+  revealRound,
+  roomAbsentUserIds,
+  startNextRound,
+} from "../../src/services/realtimeGame";
 
 const mockQuery = pool.query as jest.Mock;
 const mockGetSessionContext = getSessionContext as jest.Mock;
@@ -228,11 +239,12 @@ describe("lancement : qui joue, qui ramene sa musique", () => {
   type Room = { mode: string | null; host_plays?: boolean | null };
 
   /**
-   * Salle en attente, ces membres inscrits, aucune playlist : le lancement
-   * s'arrete au plus tard sur need_more_music, apres avoir compte la musique.
+   * Salle en attente, ces membres inscrits, une playlist pour ceux de
+   * `withMusic` (aucune par defaut) : sans musique, le lancement s'arrete au
+   * plus tard sur need_more_music, apres avoir compte la musique.
    */
-  function launch(room: Room, members: number[]) {
-    mockQuery.mockImplementation(async (sql: string) => {
+  function launch(room: Room, members: number[], withMusic: number[] = []) {
+    mockQuery.mockImplementation(async (sql: string, params?: unknown[]) => {
       if (/FROM multiplayer_rooms\s+WHERE room_code/.test(sql)) {
         return {
           rows: [{
@@ -243,7 +255,10 @@ describe("lancement : qui joue, qui ramene sa musique", () => {
         };
       }
       if (/SELECT user_id FROM room_participants/.test(sql)) return { rows: members.map(user_id => ({ user_id })) };
-      if (/COUNT\(DISTINCT user_id\)/.test(sql)) return { rows: [{ n: "0" }] };
+      if (/COUNT\(DISTINCT user_id\)/.test(sql)) {
+        const ids = (params?.[0] as number[] | undefined) ?? [];
+        return { rows: [{ n: String(ids.filter(id => withMusic.includes(id)).length) }] };
+      }
       return { rows: [], rowCount: 1 };
     });
   }
@@ -309,6 +324,47 @@ describe("lancement : qui joue, qui ramene sa musique", () => {
     const res = await start();
     expect(errorCode(res)).toBe("need_more_music");
     expect(contributors()).toEqual([HOST, 8]);
+  });
+
+  it("autour d'une table, l'hote « Je joue aussi » note absent garde sa musique au lancement suivant", async () => {
+    // Vu en prod les 26 et 27/12 : l'hote joue aussi mais ne repond jamais, il
+    // passe absent apres 3 manches, et Rejouer etait refuse (need_more_music)
+    // car il etait le seul a avoir importe des playlists.
+    const ROOM = "ABC123";
+    clearGame(ROOM);
+    bootstrapGameState({
+      roomCode: ROOM,
+      hostUserId: HOST,
+      hostPlays: true,
+      tracks: Array.from({ length: 10 }, (_, i) => ({
+        round: i + 1, trackId: `t${i + 1}`, title: `Titre ${i + 1}`, artist: `Artiste ${i + 1}`,
+        previewUrl: `https://example.com/${i + 1}.mp3`,
+      })),
+      participants: [HOST, 8, 9].map(userId => ({ userId, username: `J${userId}` })),
+      mode: "event",
+      config: { roundDurationMs: 20_000 },
+    });
+    startNextRound(ROOM);
+    for (let i = 0; i < ABSENT_AFTER_MISSED_ROUNDS; i++) {
+      recordAnswer(ROOM, 8, "une reponse");
+      recordAnswer(ROOM, 9, "une reponse");
+      revealRound(ROOM);
+      if (!getGameState(ROOM)?.paused) startNextRound(ROOM);
+    }
+    clearGame(ROOM);
+    expect(roomAbsentUserIds(ROOM)).toEqual([HOST]);
+
+    try {
+      launch({ mode: "event", host_plays: true }, [HOST, 8, 9], [HOST]);
+      const res = await start();
+      // Sa musique est comptee : le lancement va plus loin que need_more_music.
+      expect(errorCode(res)).not.toBe("need_more_music");
+      expect(contributors()).toEqual([HOST, 8, 9]);
+      // Absent comme joueur : il reste hors de la partie (T22).
+      expect(roomAbsentUserIds(ROOM)).toEqual([HOST]);
+    } finally {
+      forgetRoomAbsence(ROOM, [HOST, 8, 9]);
+    }
   });
 
   it("en streamer : pas de minimum de joueurs, la musique vient du streamer seul", async () => {

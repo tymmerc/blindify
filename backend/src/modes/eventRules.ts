@@ -43,6 +43,8 @@ export class EventRules implements GameModeRules {
 
   /** Toute la salle, hote presentateur compris : sa musique joue meme s'il ne joue pas. */
   musicContributors(input: MusicContributorsInput): number[] {
-    return Array.from(new Set(input.memberIds)).filter(id => !input.sittingOut.has(id));
+    // L'hote est le DJ : note absent comme joueur, sa musique joue quand meme.
+    return Array.from(new Set([input.hostUserId, ...input.memberIds]))
+      .filter(id => id === input.hostUserId || !input.sittingOut.has(id));
   }
 }

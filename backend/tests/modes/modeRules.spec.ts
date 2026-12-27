@@ -144,6 +144,11 @@ describe("autour d'une table", () => {
   it("toute la salle ramene sa musique, hote compris, sans doublon ni absent", () => {
     expect(rules.musicContributors(contributors)).toEqual([1, 2, 3]);
   });
+
+  it("l'hote note absent (« Je joue aussi » sans repondre) reste le DJ, les autres absents non", () => {
+    const hoteAbsent = { ...contributors, sittingOut: new Set([1, 4]) };
+    expect(rules.musicContributors(hoteAbsent)).toEqual([1, 2, 3]);
+  });
 });
 
 describe("avec ta communaute (streamer)", () => {
