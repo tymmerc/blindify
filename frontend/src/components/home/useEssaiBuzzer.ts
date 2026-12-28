@@ -25,6 +25,8 @@ export type Essai = {
 }
 
 const REPOS: Essai = { phase: "repos", arme: false, compte: 3, qui: ZONE_LIBRE, tropTot: false }
+/** `qui` reste : la reponse affichee finit de se refermer a son nom. */
+const auRepos = (e: Essai): Essai => ({ ...REPOS, qui: e.qui })
 
 // Le pouce qui fait defiler la page part souvent de la zone libre : sans ce
 // delai, chaque defilement lancerait le decompte pour rien.
@@ -37,7 +39,7 @@ const REPONSE_MS = 2600
 function ensuite(e: Essai, tenues: readonly number[]): [number, Essai] | null {
   switch (e.phase) {
     case "repos":
-      return e.arme ? [ARMEMENT_MS, { ...REPOS, phase: "decompte" }] : null
+      return e.arme ? [ARMEMENT_MS, { ...auRepos(e), phase: "decompte" }] : null
     case "decompte":
       return [DECOMPTE_MS, e.compte > 1 ? { ...e, compte: e.compte - 1 } : { ...e, phase: "musique" }]
     case "musique": {
@@ -49,7 +51,7 @@ function ensuite(e: Essai, tenues: readonly number[]): [number, Essai] | null {
       // C'est au visiteur de repondre : on lui laisse le temps de lire et de choisir.
       if (e.qui === ZONE_LIBRE) return null
       // Doigt encore pose : la manche suivante part, comme dans le jeu.
-      return [REPONSE_MS, { ...REPOS, qui: e.qui, arme: tenues.includes(ZONE_LIBRE) }]
+      return [REPONSE_MS, { ...auRepos(e), arme: tenues.includes(ZONE_LIBRE) }]
   }
 }
 
@@ -71,7 +73,7 @@ export function useEssaiBuzzer(actif: boolean) {
     if (actif) return
     doigts.current.clear()
     setTenues([])
-    setEssai(REPOS)
+    setEssai(auRepos)
   }, [actif])
 
   const poser = useCallback((doigt: number | string, zone: number) => {
@@ -92,7 +94,7 @@ export function useEssaiBuzzer(actif: boolean) {
       if (e.phase === "reponse" || (e.phase === "repos" && !e.arme)) return e
       if (e.phase === "musique" && !annule) return { ...e, phase: "reponse", qui: zone }
       // Un ami a retire le sien, le visiteur tient toujours : le decompte repart.
-      return { ...REPOS, tropTot: !annule && zone === ZONE_LIBRE, arme: restent.includes(ZONE_LIBRE) }
+      return { ...auRepos(e), tropTot: !annule && zone === ZONE_LIBRE, arme: restent.includes(ZONE_LIBRE) }
     })
   }, [])
 

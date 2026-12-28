@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { renderToString } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ModesStage } from "./ModesStage"
 
 const MODES = [
@@ -10,34 +10,46 @@ const MODES = [
 ]
 const page = <ModesStage title="Les modes de jeu" intro="Trois façons de jouer." modes={MODES} />
 
-// jsdom ne met rien en page : on place les textes a la main, le premier au-dessus
-// de `position` hauteurs d'ecran, les suivants chacun un ecran plus bas.
-function poserLesTextes(position: number) {
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} })
-  vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => { f(0); return 0 })
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const rang = MODES.findIndex(m => m.key === this.getAttribute("data-mode"))
-    const top = (Math.max(rang, 0) - position) * window.innerHeight
-    return { top, bottom: top + window.innerHeight * (rang < 0 ? 4 : 1) } as DOMRect
+// jsdom ne met rien en page : c'est le test qui dit si la scene est a l'ecran, et quand sa taille change.
+let montrer: (oui: boolean) => void
+let retailler: () => void
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  // Un appui dure le temps que le test fait passer, pas celui que prend la machine.
+  vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(() => Date.now())
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(suivre: (vues: { isIntersecting: boolean }[]) => void) {
+      montrer = oui => act(() => suivre([{ isIntersecting: oui }]))
+    }
+    observe() {}
+    disconnect() {}
   })
-}
-
-// jsdom n'a pas scrollIntoView : on note ou la page va.
-const allerVoir = vi.fn()
-Element.prototype.scrollIntoView = function (this: Element) { allerVoir(this.getAttribute("data-mode")) }
-
-const scene = () => document.querySelector("[data-etape]")
-const zone = () => screen.getByRole("button", { name: /^Essayer/ })
-const passer = (ms: number) => {
-  for (let t = 0; t < ms; t += 10) act(() => { vi.advanceTimersByTime(10) })
-}
-
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(suivre: () => void) { retailler = suivre }
+    observe() {}
+    disconnect() {}
+  })
+})
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  allerVoir.mockClear()
 })
+
+const scene = () => document.querySelector("[data-etape]")
+const onglet = (titre: string) => screen.getByRole("button", { name: titre })
+const choisir = (titre: string) => act(() => onglet(titre).click())
+const zone = () => screen.getByRole("button", { name: /^Essayer/ })
+const annonce = () => screen.getByRole("status")
+const passer = (ms: number) => {
+  for (let t = 0; t < ms; t += 10) act(() => { vi.advanceTimersByTime(10) })
+}
+const surUnSeulTelephone = () => {
+  render(page)
+  montrer(true)
+  choisir("Un seul téléphone")
+}
 
 describe("ModesStage", () => {
   it("les textes sont dans le HTML pre-rendu, et la scene n'est pas du contenu", () => {
@@ -46,67 +58,101 @@ describe("ModesStage", () => {
     expect(doc.querySelector("h2")).toHaveTextContent("Les modes de jeu")
     expect([...doc.querySelectorAll("h3")].map(h => h.textContent)).toEqual(MODES.map(m => m.title))
     for (const m of MODES) {
-      expect(doc).toHaveTextContent(m.body)
+      expect(doc.querySelector(`[data-mode="${m.key}"]`)).toHaveTextContent(m.body)
       expect(doc.querySelector(`[data-mode="${m.key}"] a[href]`)).toHaveTextContent(m.lien.texte)
     }
     expect(doc.querySelector("[data-etape]")).toHaveAttribute("data-nosnippet")
+    expect(doc.querySelector("[data-etape]")).toHaveAttribute("translate", "no")
   })
 
-  it.each([[0, "1"], [0.7, "0"], [1, "2"], [2, "3"]])("textes defiles de %s ecran : etape %s", (position, etape) => {
-    poserLesTextes(position)
+  it("toucher un titre : son texte s'ouvre, les autres se ferment, et la scene change", () => {
     render(page)
-    expect(scene()).toHaveAttribute("data-etape", etape)
-    // Les pieces qui bougent portent les deux nombres, une par une (ils ne s'heritent pas).
-    const pieces = [...document.querySelectorAll<HTMLElement>("[data-bouge]")]
-    expect(pieces.length).toBeGreaterThan(20)
-    expect(new Set(pieces.map(p => p.style.getPropertyValue("--ouvre"))).size).toBe(1)
-    expect(Number(pieces[0].style.getPropertyValue("--separe"))).toBe(etape === "3" ? 1 : 0)
+    MODES.forEach((m, i) => {
+      choisir(m.title)
+      expect(scene()).toHaveAttribute("data-etape", String(i + 1))
+      for (const autre of MODES) {
+        const ouvert = String(autre === m)
+        expect(onglet(autre.title)).toHaveAttribute("aria-expanded", ouvert)
+        expect(document.getElementById(onglet(autre.title).getAttribute("aria-controls")!)).toHaveAttribute("data-choisi", ouvert)
+      }
+    })
   })
 
-  it("autour d'une table : on entre par le QR code, puis la manche part", () => {
-    poserLesTextes(-0.4)
-    const { unmount } = render(page)
+  it("autour d'une table : on entre par le QR code, la manche part, trois repondent, puis plus rien ne bouge", () => {
+    render(page)
+    passer(5000)
+    expect(scene()).toHaveTextContent("Scannez pour entrer")
     expect(scene()).toHaveAttribute("data-joue", "false")
-    unmount()
-    poserLesTextes(0.1)
-    render(page)
+    expect(scene()).toHaveTextContent("1 / 12")
+
+    montrer(true)
+    passer(1500)
+    expect(scene()).toHaveTextContent("4 / 12")
+    expect(scene()).toHaveAttribute("data-joue", "false")
+    passer(1000)
     expect(scene()).toHaveAttribute("data-joue", "true")
+    expect(scene()).toHaveTextContent("0 / 4")
+    passer(1500)
+    expect(scene()).toHaveTextContent("3 / 4")
+    const fin = scene()!.innerHTML
+    passer(20_000)
+    expect(scene()!.innerHTML).toBe(fin)
+  })
+
+  it("hors de l'ecran, l'histoire attend ; en revenant sur un mode, elle reprend du debut", () => {
+    render(page)
+    montrer(true)
+    passer(600)
+    montrer(false)
+    passer(10_000)
+    expect(scene()).toHaveTextContent("2 / 12")
+    montrer(true)
+    passer(5000)
+    expect(scene()).toHaveTextContent("3 / 4")
+    // La tele s'en va avec son dernier compte, sans retomber a zero.
+    choisir("Un seul téléphone")
+    expect(scene()).toHaveTextContent("3 / 4")
+    choisir("Autour d'une table")
+    expect(scene()).toHaveTextContent("1 / 12")
+    // Toucher le mode deja ouvert ne recommence rien.
+    passer(600)
+    choisir("Autour d'une table")
+    expect(scene()).toHaveTextContent("2 / 12")
   })
 
   it("a distance : la salle d'attente d'abord, la musique ensuite", () => {
-    vi.useFakeTimers()
-    poserLesTextes(2)
     render(page)
+    montrer(true)
+    choisir("À distance")
     expect(scene()).toHaveAttribute("data-joue", "false")
-    passer(5000)
+    expect(scene()).toHaveTextContent("4 / 12")
+    passer(5100)
     expect(scene()).toHaveAttribute("data-joue", "true")
   })
 
   it("au clavier : Espace tenu lance la manche, le relacher donne la main, puis on recommence", () => {
-    vi.useFakeTimers()
-    poserLesTextes(1)
-    render(page)
-    zone().focus()
+    surUnSeulTelephone()
+    act(() => zone().focus())
     fireEvent.keyDown(zone(), { key: " " })
     passer(200)
-    expect(screen.getByRole("status")).toHaveTextContent("Ça démarre")
+    expect(annonce()).toHaveTextContent("Ça démarre")
     passer(1800)
-    expect(screen.getByRole("status")).toHaveTextContent("Tu l'as ? Lâche !")
+    expect(annonce()).toHaveTextContent("Tu l'as ? Lâche !")
     fireEvent.keyUp(zone(), { key: " " })
-    expect(screen.getByRole("status")).toHaveTextContent("À toi !")
+    expect(annonce()).toHaveTextContent("À toi !")
 
     // La reponse recouvre la zone : le clavier la suit, puis revient.
     const encore = screen.getByRole("button", { name: "Réessayer" })
     expect(encore).toHaveFocus()
+    expect(zone()).toHaveAttribute("tabindex", "-1")
     fireEvent.click(encore)
     expect(scene()).toHaveAttribute("data-phase", "repos")
     expect(zone()).toHaveFocus()
+    expect(zone()).not.toHaveAttribute("tabindex")
   })
 
   it("au doigt : poser lance la manche, un doigt qui fait defiler l'annule, lacher donne la main", () => {
-    vi.useFakeTimers()
-    poserLesTextes(1)
-    render(page)
+    surUnSeulTelephone()
     const plateau = zone().parentElement!
     fireEvent.pointerDown(zone(), { pointerId: 1, button: 0 })
     passer(300)
@@ -114,40 +160,72 @@ describe("ModesStage", () => {
     expect(scene()).toHaveAttribute("data-tenues", "3")
     fireEvent.pointerCancel(plateau, { pointerId: 1 })
     expect(scene()).toHaveAttribute("data-phase", "repos")
-    expect(screen.getByRole("status")).toBeEmptyDOMElement()
+    expect(annonce()).toBeEmptyDOMElement()
 
     fireEvent.pointerDown(zone(), { pointerId: 2, button: 0 })
     passer(2000)
     expect(scene()).toHaveAttribute("data-phase", "musique")
     fireEvent.pointerUp(plateau, { pointerId: 2 })
-    expect(screen.getByRole("status")).toHaveTextContent("À toi !")
+    expect(annonce()).toHaveTextContent("À toi !")
   })
 
   it("un clic droit ne pose pas de doigt", () => {
-    vi.useFakeTimers()
-    poserLesTextes(1)
-    render(page)
+    surUnSeulTelephone()
     fireEvent.pointerDown(zone(), { pointerId: 1, button: 2 })
     passer(300)
     expect(scene()).toHaveAttribute("data-phase", "repos")
   })
 
-  it("lecteur d'ecran : un premier clic pose, le suivant lache", () => {
-    vi.useFakeTimers()
-    poserLesTextes(1)
-    render(page)
-    fireEvent.click(zone(), { detail: 0 })
+  // Firefox n'envoie que le clic ; Chrome et Safari appuient et levent d'abord, dans le meme instant.
+  const cliquer = () => fireEvent.click(zone(), { detail: 1 })
+  const appuyerEtCliquer = () => {
+    fireEvent.pointerDown(zone(), { pointerId: 1, button: 0 })
+    fireEvent.pointerUp(zone(), { pointerId: 1 })
+    cliquer()
+  }
+  it.each([["Firefox", cliquer], ["Chrome et Safari", appuyerEtCliquer]])("lecteur d'ecran, %s : un premier clic pose, le suivant lache", (_, activer) => {
+    surUnSeulTelephone()
+    activer()
+    expect(annonce()).toBeEmptyDOMElement()
     passer(2000)
     expect(scene()).toHaveAttribute("data-phase", "musique")
-    fireEvent.click(zone(), { detail: 0 })
-    expect(screen.getByRole("status")).toHaveTextContent("À toi !")
+    activer()
+    expect(annonce()).toHaveTextContent("À toi !")
+  })
+
+  it("un clic tres bref a la souris : la zone le recoit a la place du bouton, et il compte", () => {
+    surUnSeulTelephone()
+    fireEvent.pointerDown(zone(), { pointerId: 1, button: 0 })
+    fireEvent.pointerUp(zone().parentElement!, { pointerId: 1 })
+    fireEvent.click(zone().parentElement!, { detail: 1 })
+    passer(300)
+    expect(scene()).toHaveAttribute("data-phase", "decompte")
+  })
+
+  it("lecteur d'ecran : un ami repond, et la manche suivante attend un nouveau clic", () => {
+    surUnSeulTelephone()
+    cliquer()
+    passer(6300)
+    expect(annonce()).toHaveTextContent("Plus rapide que toi")
+    passer(6000)
+    expect(scene()).toHaveAttribute("data-phase", "repos")
+    expect(scene()).toHaveAttribute("data-tenues", "")
+  })
+
+  it("lacher trop tot a la souris : on le dit, et le clic qui suit ne pose rien", () => {
+    surUnSeulTelephone()
+    fireEvent.pointerDown(zone(), { pointerId: 1, button: 0 })
+    passer(90)
+    fireEvent.pointerUp(zone(), { pointerId: 1 })
+    cliquer()
+    expect(annonce()).toHaveTextContent("Trop tôt")
+    passer(1000)
+    expect(scene()).toHaveAttribute("data-phase", "repos")
   })
 
   it("quitter la zone au clavier pendant le decompte arrete la manche", () => {
-    vi.useFakeTimers()
-    poserLesTextes(1)
-    render(page)
-    zone().focus()
+    surUnSeulTelephone()
+    act(() => zone().focus())
     fireEvent.keyDown(zone(), { key: " " })
     passer(300)
     expect(scene()).toHaveAttribute("data-phase", "decompte")
@@ -155,54 +233,72 @@ describe("ModesStage", () => {
     expect(scene()).toHaveAttribute("data-phase", "repos")
   })
 
-  it("la touche Tab arrive sur la zone depuis le dernier texte, et la page y remonte", () => {
-    poserLesTextes(2)
-    render(page)
-    act(() => screen.getByRole("link", { name: "Jouer de loin" }).focus())
-    expect(zone()).not.toHaveAttribute("tabindex", "-1")
+  it("la scene quitte l'ecran : elle rend le focus, Espace fait descendre la page", () => {
+    surUnSeulTelephone()
     act(() => zone().focus())
-    expect(allerVoir).toHaveBeenCalledWith("untel")
-  })
+    montrer(false)
+    expect(document.body).toHaveFocus()
 
-  it("l'onglet qui revient devant rend le focus a la zone, mais la page ne bouge pas", () => {
-    poserLesTextes(2)
-    render(page)
-    fireEvent.focus(zone())
-    expect(allerVoir).not.toHaveBeenCalled()
-  })
-
-  it.each([["la scene suivante", 2], ["le bas de la page", 6]])("la zone rend le focus en partant vers %s : Espace y fait defiler la page", (_, position) => {
-    poserLesTextes(1)
-    render(page)
+    // Pareil apres une manche gagnee, ou c'est « Reessayer » qui l'a.
+    montrer(true)
     act(() => zone().focus())
-    poserLesTextes(position)
-    fireEvent.scroll(window)
-    expect(zone()).not.toHaveFocus()
-    expect(allerVoir).not.toHaveBeenCalled()
+    fireEvent.keyDown(zone(), { key: " " })
+    passer(2000)
+    fireEvent.keyUp(zone(), { key: " " })
+    expect(screen.getByRole("button", { name: "Réessayer" })).toHaveFocus()
+    montrer(false)
+    expect(document.body).toHaveFocus()
   })
 
-  it("avec moins d'animations : la scene change d'un coup, et la musique ne part pas toute seule", () => {
-    vi.useFakeTimers()
-    vi.stubGlobal("matchMedia", () => ({ matches: true }))
-    poserLesTextes(0.7)
-    const { unmount } = render(page)
-    expect(["1", "2"]).toContain(scene()!.getAttribute("data-etape"))
-    unmount()
-    poserLesTextes(2)
-    render(page)
-    passer(6000)
-    expect(scene()).toHaveAttribute("data-joue", "false")
-  })
-
-  it("tant que cette scene n'est pas la, rien ne se lance : la page y va d'abord", () => {
-    vi.useFakeTimers()
-    poserLesTextes(0)
+  it("on ne joue que sur « Un seul telephone », et changer de mode arrete la manche", () => {
     render(page)
     fireEvent.keyDown(zone(), { key: " " })
     fireEvent.keyUp(zone(), { key: " " })
-    fireEvent.click(zone(), { detail: 0 })
+    cliquer()
     passer(3000)
     expect(scene()).toHaveAttribute("data-phase", "repos")
-    expect(allerVoir.mock.calls).toEqual([["untel"], ["untel"]])
+
+    choisir("Un seul téléphone")
+    fireEvent.pointerDown(zone(), { pointerId: 1, button: 0 })
+    passer(2000)
+    expect(scene()).toHaveAttribute("data-phase", "musique")
+    choisir("À distance")
+    expect(scene()).toHaveAttribute("data-phase", "repos")
+    expect(scene()).toHaveAttribute("data-tenues", "")
+  })
+
+  it("telephone couche : le texte du dessus se replie, et la page remonte d'autant", () => {
+    const defiler = vi.fn()
+    vi.stubGlobal("scrollBy", defiler)
+    render(page)
+    choisir("À distance")
+    expect(defiler).not.toHaveBeenCalled()
+
+    const texte = document.getElementById(screen.getByRole("button", { name: "Un seul téléphone" }).getAttribute("aria-controls")!)!
+    vi.spyOn(texte, "getBoundingClientRect").mockReturnValueOnce(new DOMRect(0, 150)).mockReturnValueOnce(new DOMRect(0, -98))
+    choisir("Un seul téléphone")
+    expect(defiler).toHaveBeenCalledWith(0, -248)
+  })
+
+  it("tourner le telephone : les pieces arrivent a leur place d'un coup, les disques tournent toujours", () => {
+    class Trajet { finish = vi.fn() }
+    vi.stubGlobal("CSSTransition", Trajet)
+    render(page)
+    const trajet = new Trajet()
+    const disque = { finish: vi.fn() }
+    Object.assign(scene()!, { getAnimations: () => [trajet, disque] })
+    retailler()
+    expect(trajet.finish).toHaveBeenCalledOnce()
+    expect(disque.finish).not.toHaveBeenCalled()
+  })
+
+  it("avec moins d'animations : la manche est deja en cours a table, et rien ne part tout seul a distance", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }))
+    render(page)
+    montrer(true)
+    expect(scene()).toHaveTextContent("3 / 4")
+    choisir("À distance")
+    passer(8000)
+    expect(scene()).toHaveAttribute("data-joue", "false")
   })
 })

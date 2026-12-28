@@ -72,9 +72,9 @@ describe("useEssaiBuzzer", () => {
     passer(JUSQU_A_LA_MUSIQUE)
     passer(4200)
     expect(t.etat()).toMatchObject({ phase: "reponse", qui: 0 })
-    // Son doigt est reste pose : la manche suivante part toute seule.
+    // Son doigt est reste pose : la manche suivante part toute seule, et la reponse se referme au nom de l'ami.
     passer(2600 + 130)
-    expect(t.etat()).toMatchObject({ phase: "decompte", compte: 3 })
+    expect(t.etat()).toMatchObject({ phase: "decompte", compte: 3, qui: 0 })
   })
 
   it("un vrai doigt prend la place d'un doigt dessine, et repond s'il lache le premier", () => {
@@ -119,5 +119,16 @@ describe("useEssaiBuzzer", () => {
     expect(t.result.current.tenues).toEqual([])
     t.poser(1)
     expect(t.etat().arme).toBe(false)
+  })
+
+  it("quand la scene change sur la reponse d'un ami, elle se referme a son nom", () => {
+    const t = monter()
+    t.poser(1)
+    passer(JUSQU_A_LA_MUSIQUE + 4300)
+    const { phase, qui } = t.etat()
+    expect(phase).toBe("reponse")
+    expect(qui).not.toBe(ZONE_LIBRE)
+    t.rerender({ actif: false })
+    expect(t.etat()).toMatchObject({ phase: "repos", qui })
   })
 })

@@ -63,7 +63,7 @@ const JOUER = publicPath("/jouer/")
 const JOIN_REDIRECT = `(function(){try{var m=/[?&]join=([A-Za-z0-9]+)/.exec(location.search);if(m){location.replace(${JSON.stringify(JOUER)}+"?join="+m[1].toUpperCase())}}catch(e){}})();`
 
 // Dans l'ordre de la scene (ModesStage) : table, un seul telephone, a distance.
-// Quatre ou cinq lignes au plus sur un telephone, le texte y est colle au-dessus de la scene.
+// Six lignes au plus sur un telephone : les onglets, la scene et le texte y tiennent sur un ecran.
 const MODES = [
   {
     key: "table",
@@ -227,7 +227,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── Les modes de jeu : une seule scene, qui se transforme en defilant ── */}
+      {/* ── Les modes de jeu : une seule scene, qui se transforme quand on choisit un mode ── */}
       <ModesStage
         title="Les modes de jeu"
         intro="Trois façons de jouer ensemble, selon où vous êtes et combien de téléphones il y a. Les morceaux viennent de vos playlists."
