@@ -19,7 +19,7 @@ import s from "./ModesStage.module.css"
 //
 // Les trois textes sont dans le HTML pre-rendu. La scene est un decor : cachee
 // aux lecteurs d'ecran et aux moteurs, sauf la partie qu'on peut vraiment essayer.
-// Morceau et prenoms inventes, ecrans et mots du vrai jeu.
+// Morceau et prenoms inventes ; ecrans du vrai jeu, mots raccourcis pour tenir.
 
 type Mode = {
   key: string
@@ -82,8 +82,9 @@ const QR = [
   0x001400, 0x17ca7c, 0x1db971, 0x02e501, 0x1c812e, 0x05f940, 0x00146f,
   0x1fc2ac, 0x10567e, 0x1753e5, 0x175d0c, 0x175bd0, 0x104045, 0x1fd7d8,
 ]
+  // replace et pas matchAll : un iPhone en iOS 12 ne le connait pas, et toute la page planterait.
   .map((ligne, y) =>
-    [...ligne.toString(2).padStart(21, "0").matchAll(/1+/g)].map(m => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`).join(""),
+    ligne.toString(2).padStart(21, "0").replace(/0+|1+/g, (m, x) => (m[0] === "1" ? `M${x} ${y}h${m.length}v1h-${m.length}z` : "")),
   )
   .join("")
 
@@ -119,6 +120,7 @@ export function ModesStage({ title, intro, modes }: {
   const { essai, tenues, poser, lever, rejouer } = useEssaiBuzzer(etape === 2)
 
   useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return // iPhone d'avant iOS 13.4 : il n'affiche pas la scene
     const plateau = scene.current!
     const veille = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { threshold: 0.4 })
     // Tourner le telephone ou tirer la fenetre n'est pas changer de mode : tout se recale d'un coup.
@@ -174,9 +176,12 @@ export function ModesStage({ title, intro, modes }: {
   }
   const auLever = (e: PointerEvent) => {
     const { doigt, debut } = appui.current
-    const vrai = doigt !== e.pointerId || e.timeStamp - debut >= APPUI_MS
-    if (doigt === e.pointerId) appui.current.vrai = vrai
+    if (doigt !== e.pointerId) return lever(e.pointerId)
+    const vrai = e.timeStamp - debut >= APPUI_MS
+    appui.current.vrai = vrai
     lever(e.pointerId, !vrai)
+    // Un clic tenait deja la zone, un vrai doigt l'a rejoint : c'est lui qu'on suit.
+    if (vrai) lever("clic")
   }
   const auClavier = (e: KeyboardEvent) => {
     if (e.key !== " " && e.key !== "Enter") return
@@ -219,7 +224,8 @@ export function ModesStage({ title, intro, modes }: {
                 aria-expanded={choisi}
                 aria-disabled={choisi}
                 aria-controls={`mode-${m.key}`}
-                onClick={e => { if (!choisi) choisir(i + 1, e.currentTarget.parentElement!.nextElementSibling!) }}
+                // Le second clic d'un double-clic tomberait sur le titre qui vient de monter a cette place.
+                onClick={e => { if (!choisi && e.detail < 2) choisir(i + 1, e.currentTarget.parentElement!.nextElementSibling!) }}
               >
                 {m.title}
                 <ChevronDown aria-hidden className={s.fleche} strokeWidth={2.4} />
@@ -344,7 +350,7 @@ export function ModesStage({ title, intro, modes }: {
                   {essai.qui === ZONE_LIBRE ? (
                     <>
                       <Link href={lienUnTel.href} className={`${s.jouer} ${s.tactile}`}>{lienUnTel.texte}</Link>
-                      <button ref={encore} type="button" onClick={() => { rejouer(); zoneLibre.current?.focus({ preventScroll: true }) }}>
+                      <button ref={encore} type="button" onClick={() => { lever("clic"); rejouer(); zoneLibre.current?.focus({ preventScroll: true }) }}>
                         Réessayer
                       </button>
                     </>

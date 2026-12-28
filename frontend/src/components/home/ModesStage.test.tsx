@@ -191,6 +191,7 @@ describe("ModesStage", () => {
     expect(scene()).toHaveAttribute("data-phase", "musique")
     activer()
     expect(annonce()).toHaveTextContent("À toi !")
+    expect(scene()).toHaveAttribute("data-tenues", "")
   })
 
   it("un clic tres bref a la souris : la zone le recoit a la place du bouton, et il compte", () => {
@@ -198,6 +199,31 @@ describe("ModesStage", () => {
     fireEvent.pointerDown(zone(), { pointerId: 1, button: 0 })
     fireEvent.pointerUp(zone().parentElement!, { pointerId: 1 })
     fireEvent.click(zone().parentElement!, { detail: 1 })
+    passer(300)
+    expect(scene()).toHaveAttribute("data-phase", "decompte")
+  })
+
+  it("un clic tres bref, puis un vrai doigt qui tient : c'est quand il se leve qu'on repond", () => {
+    surUnSeulTelephone()
+    appuyerEtCliquer()
+    passer(300)
+    fireEvent.pointerDown(zone(), { pointerId: 2, button: 0 })
+    passer(2000)
+    expect(scene()).toHaveAttribute("data-phase", "musique")
+    fireEvent.pointerUp(zone(), { pointerId: 2 })
+    expect(annonce()).toHaveTextContent("À toi !")
+  })
+
+  it("un clic de trop pendant « A toi ! » ne reste pas pose : la manche suivante part au premier clic", () => {
+    surUnSeulTelephone()
+    cliquer()
+    passer(2000)
+    cliquer()
+    expect(annonce()).toHaveTextContent("À toi !")
+    cliquer()
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }))
+    expect(scene()).toHaveAttribute("data-tenues", "")
+    cliquer()
     passer(300)
     expect(scene()).toHaveAttribute("data-phase", "decompte")
   })
@@ -265,6 +291,20 @@ describe("ModesStage", () => {
     choisir("À distance")
     expect(scene()).toHaveAttribute("data-phase", "repos")
     expect(scene()).toHaveAttribute("data-tenues", "")
+  })
+
+  it("double-clic sur un mode : le second clic, tombe sur un autre titre, ne le choisit pas", () => {
+    render(page)
+    choisir("Un seul téléphone")
+    fireEvent.click(screen.getByRole("button", { name: "À distance" }), { detail: 2 })
+    expect(scene()).toHaveAttribute("data-etape", "2")
+  })
+
+  it("vieil iPhone, sans ResizeObserver : la partie s'affiche quand meme", () => {
+    vi.stubGlobal("ResizeObserver", undefined)
+    render(page)
+    choisir("À distance")
+    expect(scene()).toHaveAttribute("data-etape", "3")
   })
 
   it("telephone couche : le texte du dessus se replie, et la page remonte d'autant", () => {

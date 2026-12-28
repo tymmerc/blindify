@@ -71,7 +71,7 @@ const MODES = [
     max: "Jusqu'à 11 joueurs, plus l'écran.",
     lien: { href: "/jouer/?mode=event", texte: "Jouer autour d'une table" },
     body:
-      "Un écran au milieu, la télé ou un ordi, passe la musique et affiche le classement. Chacun scanne le QR code et répond sur son téléphone. Un retardataire\u00a0? Il entre avec le code et joue dès la manche suivante.",
+      "Un écran au milieu, la télé ou un ordi, passe la musique et affiche le classement. Chacun scanne le QR code et répond sur son téléphone. Un retardataire\u00a0? Donnez-lui le code, il joue dès la manche suivante.",
   },
   {
     key: "untel",

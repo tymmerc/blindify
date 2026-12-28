@@ -59,7 +59,7 @@
   font-weight: 700; line-height: 1.25; transition: translate 0.15s, box-shadow 0.15s;
 }
 .lien:hover { color: rgb(var(--c-ink)); translate: 1px 1px; box-shadow: 2px 2px 0 rgb(var(--c-shadow)); }
-@media not all and (hover: none) and (pointer: coarse) {
+@media not all and (pointer: coarse) { /* sans (hover: none) : des Samsung disent avoir une souris */
   .tactile { display: none; }
 }
 
@@ -463,7 +463,7 @@
   .texte > div::after { content: ""; display: block; height: clamp(1.4rem, 3.9vh, 2.2rem); }
   .texte p { font-size: clamp(1rem, min(1.35vw, 2.2vh), 1.25rem); line-height: 1.55; max-width: 32rem; }
   .lien { margin-top: 1.1rem; font-size: clamp(0.97rem, 1.25vw, 1.15rem); }
-  .texte[data-choisi="true"] .lien { animation: attend 0.6s; } /* il arrive la ou etait le titre touche : un double-clic l'ouvrirait */
+  .texte[data-choisi="true"] .lien { animation: attend 0.6s !important; } /* il arrive la ou etait le titre touche : un double-clic l'ouvrirait, meme avec moins d'animations */
 }
 @keyframes attend { 0%, 75% { opacity: 0; pointer-events: none; } }
 /* Telephone couche : les textes changent d'un coup, et le titre touche reste sous le doigt (choisir, dans ModesStage.tsx). */
