@@ -12,7 +12,7 @@ import { SITE_NAME } from "@/lib/site"
 // Landing de blindz.app. Composant SERVEUR : tout le texte est dans le HTML
 // pre-rendu (export statique), c'est ce que lisent Google, Bing, Brave et
 // donc ChatGPT, Claude, Perplexity. Les seuls ilots client sont le disque
-// pilote par le scroll et le split-screen des modes.
+// pilote par le scroll et la scene des modes.
 // Le wizard de jeu (pseudo, lien, creer/rejoindre) vit sur /jouer/.
 //
 // Palette : celle du logo (cle de sol) : vermillon, ambre, sauge, bleu acier,
@@ -62,33 +62,32 @@ function Tag({ color, children, light }: { color: string; children: React.ReactN
 const JOUER = publicPath("/jouer/")
 const JOIN_REDIRECT = `(function(){try{var m=/[?&]join=([A-Za-z0-9]+)/.exec(location.search);if(m){location.replace(${JSON.stringify(JOUER)}+"?join="+m[1].toUpperCase())}}catch(e){}})();`
 
+// Dans l'ordre de la scene (ModesStage) : table, un seul telephone, a distance.
+// Quatre ou cinq lignes au plus sur un telephone, le texte y est colle au-dessus de la scene.
 const MODES = [
   {
     key: "table",
-    num: "01",
-    color: VERMILION,
     title: "Autour d'une table",
-    max: "12 places, écran compris",
+    max: "Jusqu'à 11 joueurs, plus l'écran.",
+    lien: { href: "/jouer/?mode=event", texte: "Jouer autour d'une table" },
     body:
-      "Un écran au milieu, la télé ou un PC, qui diffuse la musique et affiche les scores. Chacun scanne le QR code et répond depuis son téléphone. Quelqu'un arrive en retard ? Il scanne le même QR code, suit la manche en cours et joue dès la suivante.",
+      "Un écran au milieu, la télé ou un ordi, passe la musique et affiche le classement. Chacun scanne le QR code et répond sur son téléphone. Un retardataire\u00a0? Il entre avec le code et joue dès la manche suivante.",
   },
   {
     key: "untel",
-    num: "02",
-    color: AMBER,
     title: "Un seul téléphone",
-    max: "Jusqu'à 5 joueurs",
+    max: "De 2 à 5 joueurs, même sans playlist.",
+    lien: { href: "/buzzer/", texte: "Jouer sur ce téléphone", tactile: true },
     body:
-      "Pas un tel pour tout le monde ? Chacun pose un doigt sur l'écran. La musique démarre quand toutes les zones sont tenues, et le premier qui lâche prend le téléphone, se cache des autres et tape sa réponse. S'il se plante, on passe au suivant sans révéler le titre. Ici on joue sur la musique importée sur ce téléphone, et s'il n'y a rien d'importé, sur le fonds commun de tout ce que les joueurs de blindz.app ont déjà ramené. Pas de « qui a mis quoi » dans ce mode : un seul tel, une seule bibliothèque.",
+      "Pas un téléphone chacun\u00a0? Posez tous un doigt sur l'écran, et la musique part. Tu reconnais, tu lâches\u00a0: le premier prend le téléphone, se cache et répond. S'il se plante, c'est aux autres d'essayer.",
   },
   {
     key: "distance",
-    num: "03",
-    color: BLUE,
     title: "À distance",
-    max: "Jusqu'à 12 joueurs",
+    max: "Jusqu'à 12 joueurs.",
+    lien: { href: "/jouer/?mode=friends", texte: "Jouer à distance" },
     body:
-      "Tu crées la partie, tu envoies un code à 6 caractères, et tout le monde joue de chez soi. Il y a un chat pour se chambrer, et un pierre-feuille-ciseaux pour patienter en attendant les retardataires.",
+      "Tu crées la partie, tu envoies le lien ou le code, et chacun écoute et répond de chez soi. En attendant les retardataires, il\u00a0y\u00a0a un chat pour se chambrer et un pierre-feuille-ciseaux.",
   },
 ] as const
 
@@ -228,38 +227,33 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── Trois facons de jouer : split-screen epingle, une couleur par mode ── */}
+      {/* ── Les modes de jeu : une seule scene, qui se transforme en defilant ── */}
+      <ModesStage
+        title="Les modes de jeu"
+        intro="Trois façons de jouer ensemble, selon où vous êtes et combien de téléphones il y a. Les morceaux viennent de vos playlists."
+        modes={MODES}
+      />
+
+      {/* ── Discord et solo : a cote des trois modes, sans scene ── */}
       <section className="border-t-2 border-line bg-paper-deep">
-        <div className="mx-auto max-w-6xl px-5 py-[5.5rem] sm:px-8">
-          <Tag color={VERMILION}>Les modes de jeu</Tag>
-          <h2 className="mb-14 mt-5 max-w-[30rem] font-display text-[2.2rem] font-semibold leading-[1.08] sm:text-[2.8rem] lg:text-[3.4rem]">
-            Trois façons de jouer, selon où vous êtes et combien de téléphones il y a.
-          </h2>
-          <ModesStage>
-            {MODES.map(m => (
-              <article
-                key={m.key}
-                data-mode={m.key}
-                className="border-t-2 border-line py-12 first:border-t-0 first:pt-0 lg:py-[6rem] lg:first:pt-0"
-              >
-                <p className="flex items-center gap-3 font-mono text-[11px] font-bold uppercase tracking-[0.2em]">
-                  <span className="rounded-sm px-2 py-1 text-on-ink" style={{ background: m.color }}>{m.num}</span>
-                  <span>{m.max}</span>
-                </p>
-                <h3 className="mt-4 font-display text-[1.9rem] font-semibold leading-tight sm:text-[2.4rem]">
-                  {m.title}
-                </h3>
-                <p className="mt-4 max-w-[32rem] text-[1.05rem] leading-relaxed">{m.body}</p>
-                {/* En appel Discord, l'Activite evite meme le code a partager. */}
-                {m.key === "distance" ? <DiscordPlay className="mt-8 max-w-[36rem]" /> : null}
-              </article>
-            ))}
-          </ModesStage>
-          <p className="mt-12 max-w-[40rem] border-t-2 border-line pt-6 text-[1.05rem] leading-relaxed">
-            Et tout seul ? Il y a aussi un <strong>mode solo</strong> : tu devines les morceaux de ta propre
-            bibliothèque (ou du fonds commun si tu n'as rien importé), pour t'entraîner ou tuer dix minutes
-            dans le train. Il est dans le menu des modes une fois que tu as mis ton pseudo.
-          </p>
+        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-14 px-5 py-[4.5rem] sm:px-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-20">
+          <div>
+            <h3 className="font-display text-[1.7rem] font-semibold leading-tight sm:text-[2rem]">En appel sur Discord&nbsp;?</h3>
+            <p className="mt-3 text-[1.05rem] leading-relaxed">Jouez directement dans l'appel, sans code à partager.</p>
+            <DiscordPlay heading={false} className="mt-6" />
+          </div>
+          <div>
+            <h3 className="font-display text-[1.7rem] font-semibold leading-tight sm:text-[2rem]">Tout seul&nbsp;?</h3>
+            <p className="mt-3 text-[1.05rem] leading-relaxed">
+              Colle le lien de ta playlist et devine tes propres morceaux, pour t'entraîner ou tuer dix minutes dans
+              le train. Tu peux aussi envoyer la même partie en défi à tes potes.
+            </p>
+            <p className="mt-5">
+              <Link href="/solo/" className="inline-block rounded-md border-2 border-line bg-paper-light px-4 py-2.5 font-bold leading-tight shadow-[3px_3px_0_rgb(var(--c-shadow))] transition hover:translate-x-px hover:translate-y-px hover:text-ink hover:shadow-[2px_2px_0_rgb(var(--c-shadow))]">
+                Jouer en solo
+              </Link>
+            </p>
+          </div>
         </div>
       </section>
 

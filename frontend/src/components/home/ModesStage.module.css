@@ -1,0 +1,513 @@
+/* Les modes de jeu, sur l'accueil : une seule scene qui se transforme pendant
+   que les trois textes defilent (ModesStage.tsx).
+
+   Deux nombres de 0 a 1, poses par le defilement, pilotent tout :
+     --ouvre   : de « Autour d'une table » a « Un seul telephone »
+                 (le salon monte, ton telephone s'ouvre et devient le plateau) ;
+     --separe  : de « Un seul telephone » a « A distance »
+                 (les quatre zones deviennent quatre endroits).
+
+   Un module et pas des classes Tailwind : tout se place en unites de scene
+   (--u, un pixel de la maquette) et se calcule entre deux positions.
+
+   Ce qui change a chaque image n'est jamais herite : chaque piece qui bouge
+   (data-bouge) recoit ses deux nombres, et ce qu'elle contient n'est pas
+   recalcule. Herites, ils coutaient cinq fois plus cher et le defilement ramait. */
+@property --u { syntax: "<length>"; inherits: true; initial-value: 1px; }
+@property --petit { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --ouvre { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --separe { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --O { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --S { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --croixY { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --cote { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --sommet { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --socle { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --rond { syntax: "<length>"; inherits: false; initial-value: 0px; }
+
+/* ── La page : au telephone, le texte en haut et la scene sous le pouce ── */
+.modes {
+  /* svh : barre de Safari ouverte. --rab : ce qu'elle rend en se repliant. */
+  --petit: 100svh;
+  --rab: calc(100lvh - 100svh);
+  /* Hauteur du texte. --besoin (mesuree) : le texte le plus long doit tenir. */
+  --haut: max(46svh, var(--besoin, 0px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.titre { grid-area: 1 / 1; padding: 4.5rem 1.25rem 2.25rem; }
+.titre h2 { font-size: 2.4rem; line-height: 1.05; }
+.titre p { margin-top: 0.9rem; font-size: 1.1rem; line-height: 1.55; max-width: 27rem; }
+.textes { grid-area: 2 / 1; padding-bottom: calc(100lvh - var(--haut)); }
+.mode { --tenue: 48svh; height: calc(var(--haut) + var(--tenue)); }
+.mode:nth-child(2) { --tenue: 62svh; } /* le temps d'essayer */
+.mode:nth-child(3) { --tenue: 30svh; }
+.texte {
+  position: sticky; top: 0; height: var(--haut);
+  padding: 0 1.25rem; display: flex; flex-direction: column; justify-content: center;
+}
+.texte h3 { font-size: 1.85rem; line-height: 1.05; }
+.texte p { margin-top: 0.7rem; font-size: 1.03rem; line-height: 1.5; text-wrap: pretty; }
+.texte .combien { font-weight: 700; text-wrap: balance; }
+.lien {
+  display: inline-block; margin-top: 0.85rem; padding: 0.6em 1em 0.65em; border: 2px solid rgb(var(--c-line)); border-radius: 6px;
+  background: rgb(var(--c-paper-light)); color: rgb(var(--c-ink)); box-shadow: 3px 3px 0 rgb(var(--c-shadow));
+  font-weight: 700; line-height: 1.25; transition: translate 0.15s, box-shadow 0.15s;
+  /* Atteint avec Tab, il doit s'arreter au-dessus de la scene, pas dessous. */
+  scroll-margin-bottom: calc(100svh - var(--haut) + 1rem);
+}
+.lien:hover { color: rgb(var(--c-ink)); translate: 1px 1px; box-shadow: 2px 2px 0 rgb(var(--c-shadow)); }
+@media not all and (hover: none) and (pointer: coarse) {
+  .tactile { display: none; }
+}
+@media (max-height: 620px) and (orientation: portrait) { /* petit iPhone : de la place pour la scene */
+  .texte h3 { font-size: 1.55rem; }
+  .texte p { margin-top: 0.45rem; font-size: 0.97rem; line-height: 1.42; }
+  .lien { margin-top: 0.65rem; padding: 0.45em 0.9em 0.5em; font-size: 0.97rem; }
+}
+
+.cadre { grid-area: 2 / 1; z-index: 1; pointer-events: none; }
+.scene {
+  position: sticky; top: var(--haut); height: calc(100lvh - var(--haut));
+  overflow: hidden; overflow: clip; pointer-events: auto;
+  border-top: 2px solid rgb(var(--c-line)); background: rgb(var(--c-ambre));
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.monde { position: absolute; inset: 0 0 var(--rab) 0; container-type: size; pointer-events: none; }
+.monde > * {
+  --u: min(100cqw / 390, 100cqh / 356);
+  --croix1: calc(var(--u) * 110); --croix2: calc(var(--u) * 26);
+}
+.monde [data-bouge] {
+  --ouvre: 0; --separe: 0; /* le defilement les remplace ; sans @property (iOS 16.0 a 16.3), il faut un depart */
+  /* Les memes, adoucis au depart et a l'arrivee. */
+  --O: calc(var(--ouvre) * var(--ouvre) * (3 - 2 * var(--ouvre)));
+  --S: calc(var(--separe) * var(--separe) * (3 - 2 * var(--separe)));
+}
+/* Le croisement des quatre zones, sous le milieu de la scene. */
+.zones, .centre { --croixY: calc(var(--croix1) * (1 - var(--O)) + var(--croix2) * var(--O) * (1 - var(--S))); }
+
+.disque {
+  position: absolute; border-radius: 50%; aspect-ratio: 1; will-change: rotate;
+  background: repeating-radial-gradient(circle, #241a10 0 2.2%, #3d2c1c 2.2% 4.4%);
+  border: max(1.5px, calc(var(--u) * 1.5)) solid #2e2014;
+}
+.disque::before {
+  content: ""; position: absolute; inset: 33%; border-radius: 50%; border: max(1.5px, 0.1em) solid #2e2014;
+  background: conic-gradient(from 20deg, #e0a32e 0 62%, #c98a1c 62% 74%, #e0a32e 74%);
+}
+.disque::after { content: ""; position: absolute; inset: 46%; border-radius: 50%; background: #f4ecdb; }
+
+/* D'abord on entre dans la partie, puis elle se joue (data-joue). */
+.avant, .pendant { position: absolute; inset: 0; transition: opacity 0.3s; }
+.pendant, .scene[data-joue="true"] .avant { opacity: 0; }
+.scene[data-joue="true"] .pendant { opacity: 1; }
+.avatar { /* taille : celle du texte autour */
+  flex: none; width: 1.8em; height: 1.8em; display: grid; place-items: center; border-radius: 50%;
+  border: max(1.5px, 0.13em) solid #2e2014; background: var(--corps); color: var(--sur);
+  font-family: var(--font-display), serif; font-weight: 700; line-height: 1; transition: scale 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* ── 1. Autour d'une table : la table est le fond de la scene, elle reste.
+   Le mur et la tele montent, et « Un seul telephone » se joue sur la meme table. ── */
+.salon {
+  position: absolute; inset: 0 0 auto 0; height: calc(50cqh - var(--u) * 14);
+  background: rgb(var(--c-vermillon)); border-bottom: 2px solid rgb(var(--c-line));
+  transform: translateY(calc(min(1, var(--O) * 1.3) * -112%)); will-change: transform;
+}
+.tele {
+  position: absolute; left: 50%; bottom: calc(var(--u) * 5); width: calc(var(--u) * 250); height: calc(var(--u) * 149);
+  margin-left: calc(var(--u) * -125); padding: calc(var(--u) * 6); border-radius: calc(var(--u) * 9);
+  background: rgb(var(--c-ink-block)); box-shadow: calc(var(--u) * 6) calc(var(--u) * 6) 0 rgb(var(--c-shadow) / 0.3);
+}
+.tele::after { /* le pied, pose sur la table */
+  content: ""; position: absolute; left: 50%; top: 100%; width: 34%; height: calc(var(--u) * 12); margin-left: -17%;
+  background: rgb(var(--c-ink-block));
+  clip-path: polygon(38% 0, 62% 0, 62% 62%, 100% 62%, 100% 100%, 0 100%, 0 62%, 38% 62%);
+}
+.teleEcran {
+  container-type: size; position: relative; width: 100%; height: 100%; overflow: hidden;
+  border-radius: calc(var(--u) * 4); background: rgb(var(--c-paper)); color: rgb(var(--c-ink));
+}
+.teleBarre {
+  position: absolute; inset: 0 0 auto 0; height: 17cqh; padding: 0 4cqw;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 0.8cqw solid rgb(var(--c-line)); font-size: 5cqw; font-weight: 700;
+}
+.teleBarre b { font-family: var(--font-display), serif; font-size: 6cqw; }
+.teleEcran .disque, .qr { position: absolute; left: 5cqw; bottom: 7cqh; width: 40cqw; }
+.qr, .viseur { background: #f4ecdb; fill: #2e2014; }
+.arrivees { position: absolute; left: 51cqw; top: 17cqh; bottom: 0; display: grid; align-content: center; gap: 3cqh; font-size: 5.2cqw; font-weight: 700; }
+.arrivees div { display: flex; align-items: center; gap: 0.6em; transition: opacity 0.2s; }
+.arrivees div[data-la="false"] { opacity: 0; }
+.teleCompte { position: absolute; left: 51cqw; right: 3cqw; top: 17cqh; bottom: 0; display: grid; align-content: center; font-size: 5.6cqw; line-height: 1.2; }
+.teleCompte strong {
+  font-family: var(--font-display), serif; font-size: 18cqw; line-height: 1; font-weight: 700;
+  color: rgb(var(--c-terra-txt)); font-variant-numeric: tabular-nums;
+}
+.recues { display: flex; gap: 0.35em; margin-top: 5cqh; font-size: 4.6cqw; }
+.recues [data-la="false"] .avatar { background: none; color: rgb(var(--c-ink-2)); border-color: rgb(var(--c-ink-2)); }
+
+/* ── 2. Ton telephone : trois calques decoupes par la meme fenetre ──
+   Les cotes, le haut, le bas et l'arrondi vont de la position 1 (dans ta
+   main, devant la tele) a la 2 (le plateau) puis a la 3 (plus grand que la scene). */
+.fenetre {
+  --e: calc(var(--u) * 5); /* epaisseur de la coque */
+  --m: calc(var(--u) * 20); /* de combien les calques depassent du monde */
+  --demi: calc(var(--u) * 65); /* demi-largeur de l'ecran, ferme */
+  --c1: calc(50cqw - var(--demi));
+  --h1: calc(50cqh + var(--u) * 16); --b1: calc(50cqh - var(--u) * 290); --r1: calc(var(--u) * 17);
+  --c2: calc(50cqw - var(--u) * 181);
+  --h2: calc(50cqh - var(--u) * 165); --b2: calc(var(--rab) * -1 - var(--u) * 60); --r2: calc(var(--u) * 26);
+  --c3: calc(var(--u) * -12);
+  --h3: calc(var(--u) * -12); --b3: calc(var(--rab) * -1 - var(--u) * 60); --r3: calc(var(--u) * 17);
+  position: absolute; inset: 0;
+}
+.ombre, .coque, .ecran {
+  --cote: calc(var(--c1) + (var(--c2) - var(--c1)) * var(--O) + (var(--c3) - var(--c2)) * var(--S));
+  --sommet: calc(var(--h1) + (var(--h2) - var(--h1)) * var(--O) + (var(--h3) - var(--h2)) * var(--S));
+  --socle: calc(var(--b1) + (var(--b2) - var(--b1)) * var(--O) + (var(--b3) - var(--b2)) * var(--S));
+  --rond: calc(var(--r1) + (var(--r2) - var(--r1)) * var(--O) + (var(--r3) - var(--r2)) * var(--S));
+  position: absolute; will-change: transform; /* un calque chacun : changer la decoupe ne les redessine pas */
+  inset: calc(var(--m) * -1) calc(var(--m) * -1) calc(var(--rab) * -1 - var(--m)) calc(var(--m) * -1);
+}
+.ombre {
+  --o: calc(var(--u) * 6); background: rgb(var(--c-shadow) / 0.3);
+  clip-path: inset(
+    calc(var(--sommet) - var(--e) + var(--m) + var(--o)) calc(var(--cote) - var(--e) + var(--m) - var(--o))
+    calc(var(--socle) - var(--e) + var(--m) + var(--rab) - var(--o)) calc(var(--cote) - var(--e) + var(--m) + var(--o))
+    round calc(var(--rond) + var(--e))
+  );
+}
+.coque {
+  background: rgb(var(--c-ink-block));
+  clip-path: inset(
+    calc(var(--sommet) - var(--e) + var(--m)) calc(var(--cote) - var(--e) + var(--m))
+    calc(var(--socle) - var(--e) + var(--m) + var(--rab)) calc(var(--cote) - var(--e) + var(--m))
+    round calc(var(--rond) + var(--e))
+  );
+}
+.ecran {
+  background: rgb(var(--c-paper));
+  clip-path: inset(
+    calc(var(--sommet) + var(--m)) calc(var(--cote) + var(--m)) calc(var(--socle) + var(--m) + var(--rab)) calc(var(--cote) + var(--m))
+    round var(--rond)
+  );
+}
+.dedans { position: absolute; inset: var(--m) var(--m) calc(var(--rab) + var(--m)) var(--m); }
+
+/* L'ecran de reponse, tel qu'il est dans le jeu. Avant : on vise le QR code, puis la salle d'attente. */
+.reponse {
+  container-type: inline-size; position: absolute; left: var(--c1); right: var(--c1); top: var(--h1); height: calc(var(--u) * 274);
+  background: rgb(var(--c-paper)); color: rgb(var(--c-ink));
+  box-shadow: 0 0 0 4px rgb(var(--c-paper)); /* sinon les zones, dessous, se voient sur un cheveu au bord */
+  opacity: calc(1 - clamp(0, (var(--ouvre) - 0.04) * 5, 1));
+}
+.ile { position: absolute; left: 50%; top: 3.2cqw; width: 27cqw; height: 7.4cqw; margin-left: -13.5cqw; border-radius: 9cqw; background: rgb(var(--c-ink-block)); }
+.viseur { position: absolute; left: 15cqw; top: 31cqw; width: 70cqw; }
+.viseur path + path { fill: none; stroke: rgb(var(--c-terra)); stroke-width: 1.5; }
+.salle { display: flex; flex-wrap: wrap; place-content: start center; gap: 5cqw; padding: 24cqw 12cqw 0; font-size: 15.5cqw; }
+.tel .salle { gap: 7cqw; padding: 33cqw 8cqw 0; font-size: 17cqw; }
+.salle span { width: 1.8em; height: 1.8em; border-radius: 50%; box-shadow: inset 0 0 0 max(1.5px, 0.1em) rgb(var(--c-ink-2) / 0.45); }
+.salle [data-la="false"] .avatar { scale: 0; }
+.salle > b { width: 100%; text-align: center; line-height: 1.2; }
+.reponseBarre { position: absolute; top: 15cqw; left: 7cqw; right: 7cqw; display: flex; justify-content: space-between; align-items: center; font-size: 9.6cqw; font-weight: 700; }
+.reponseBarre b { font-family: var(--font-display), serif; font-size: 12cqw; color: rgb(var(--c-terra-txt)); }
+.champ {
+  position: absolute; left: 7cqw; right: 7cqw; top: 34cqw; height: 24cqw; padding: 0 5cqw; display: flex; align-items: center;
+  border: max(1.5px, 1.4cqw) solid rgb(var(--c-line)); border-radius: 5cqw; background: rgb(var(--c-paper-light));
+  font-family: var(--font-display), serif; font-size: 9.6cqw; white-space: nowrap;
+}
+.champ i { width: max(1.5px, 1cqw); height: 12cqw; margin-left: 1cqw; background: rgb(var(--c-terra)); }
+.vide { top: 63cqw; font-style: italic; color: rgb(var(--c-ink-2)); }
+.valider {
+  position: absolute; left: 7cqw; right: 7cqw; top: 93cqw; height: 25cqw; display: grid; place-items: center;
+  border-radius: 5cqw; background: rgb(var(--c-ink-block)); color: rgb(var(--c-on-ink)); font-weight: 700; font-size: 10.5cqw;
+}
+
+.passer { position: absolute; left: 0; right: 0; top: 126cqw; text-align: center; font-size: 8.6cqw; font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; color: rgb(var(--c-ink-2)); }
+
+/* Les quatre zones, ancrees au croisement des traits. Couleurs du jeu. */
+.zones {
+  --petite: 0.36;
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: translateY(var(--croixY));
+}
+/* On ne touche que le plateau, et seulement quand il est la. Les doigts dessines laissent passer les vrais. */
+.scene[data-etape="2"] :is(.zones, .verdict) { pointer-events: auto; }
+/* Elles grandissent avec le telephone, depuis le croisement. */
+.zone {
+  position: absolute; width: 120cqw; height: 130cqh; touch-action: pan-y; background: var(--corps);
+  scale: calc(var(--petite) + (1 - var(--petite)) * var(--O));
+}
+.zone0 { right: 0; bottom: 0; transform-origin: 100% 100%; }
+.zone1 { left: 0; bottom: 0; transform-origin: 0 100%; }
+.zone2 { right: 0; top: 0; transform-origin: 100% 0; }
+.zone3 { left: 0; top: 0; transform-origin: 0 0; background: rgb(var(--c-paper)); }
+.fond { /* ta couleur, qui part du croisement (un vrai element : Safari ne met pas a jour un ::before qui herite) */
+  position: absolute; inset: 0; background: var(--corps); transform-origin: 0 0;
+  transform: scale(max(var(--plein, 0), clamp(0, var(--separe) * 2.6, 1)));
+}
+.zone::after { content: ""; position: absolute; inset: 0; background: #b3261e; opacity: 0; transition: opacity 0.12s linear; }
+.traitV, .traitH { --t: max(3px, calc(var(--u) * 3)); position: absolute; background: rgb(var(--c-ink-block)); }
+.traitV { width: var(--t); height: 260cqh; left: calc(var(--t) / -2); top: -130cqh; }
+.traitH { height: var(--t); width: 240cqw; top: calc(var(--t) / -2); left: -120cqw; }
+.nom {
+  --bord: calc(var(--u) * 172); position: absolute; z-index: 1; font-family: var(--font-display), serif; font-weight: 700; line-height: 1;
+  font-size: max(19px, calc(var(--u) * 19)); color: var(--sur);
+  opacity: calc(1 - clamp(0, var(--separe) * 5, 1));
+}
+/* Cales sur le bord du telephone, pour ne jamais etre coupes. */
+.zone0 .nom { left: calc(100% - var(--bord)); bottom: calc(var(--u) * 106); }
+.zone1 .nom { right: calc(100% - var(--bord)); bottom: calc(var(--u) * 106); }
+.zone2 .nom { left: calc(100% - var(--bord)); top: calc(var(--u) * 14); }
+
+.consigne {
+  /* 4px de plus en haut, sous la coque : sinon les zones se voient sur un cheveu. */
+  position: absolute; left: 0; right: 0; top: calc(50cqh - var(--u) * 165 - 4px); height: calc(var(--u) * 42 + 4px); padding: 4px calc(50cqw - var(--u) * 172) 0;
+  display: grid; place-items: center; text-align: center; text-wrap: balance;
+  background: rgb(var(--c-paper)); color: rgb(var(--c-ink)); border-bottom: max(3px, calc(var(--u) * 3)) solid rgb(var(--c-ink-block));
+  font-weight: 700; font-size: max(13px, calc(var(--u) * 15.5)); line-height: 1.05;
+  transform: translateY(calc(-190% * (1 - clamp(0, (var(--ouvre) - 0.6) * 2.6, 1) + clamp(0, var(--separe) * 2.4, 1))));
+}
+.libre { /* la zone a toucher */
+  position: absolute; z-index: 2; left: 0; top: 0; width: calc(var(--u) * 181); height: calc(50cqh - var(--u) * 26);
+  display: grid; place-content: center; justify-items: center; gap: calc(var(--u) * 6);
+  color: rgb(var(--c-ink)); cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent;
+  opacity: calc(1 - clamp(0, var(--separe) * 5, 1));
+}
+.libre:focus-visible { outline: 3px solid currentColor; outline-offset: -9px; }
+.libre svg { width: calc(var(--u) * 58); height: calc(var(--u) * 58); }
+.libre b { font-family: var(--font-display), serif; font-size: max(19px, calc(var(--u) * 19)); line-height: 1.05; }
+.aLaSouris { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .auDoigt { display: none; }
+  .aLaSouris { display: inline; }
+}
+
+/* Chacun arrive (--entre, --vite) et repart (--sort) a son tour. */
+.doigt {
+  --dehors: calc(var(--sens) * var(--u) * 300); position: absolute; top: 50%; width: calc(var(--u) * 128); height: calc(var(--u) * 45);
+  transition: translate 0.3s cubic-bezier(0.4, 0, 0.3, 1);
+  transform:
+    translateX(calc(var(--sens) * 112% * (1 - clamp(0, (var(--ouvre) - var(--entre)) * var(--vite), 1) * (1 - clamp(0, (var(--separe) - var(--sort)) * 2.6, 1)))))
+    rotate(var(--penche));
+}
+.doigt svg { width: 100%; height: 100%; overflow: visible; }
+.doigt0, .doigt2 { --sens: -1; left: 0; transform-origin: 0 50%; }
+.doigt1 { --sens: 1; right: 0; transform-origin: 100% 50%; }
+.doigt1 svg { scale: -1 1; }
+.doigt0 { --entre: 0.55; --vite: 2.6; --sort: 0; --penche: 6deg; margin-top: calc(var(--u) * -70); }
+.doigt1 { --entre: 0.62; --vite: 2.7; --sort: 0.08; --penche: -8deg; margin-top: calc(var(--u) * -62); }
+.doigt2 { --entre: 0.7; --vite: 3.4; --sort: 0.16; --penche: -7deg; margin-top: calc(var(--u) * 84); }
+
+.centre {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 74); height: calc(var(--u) * 74); margin: calc(var(--u) * -37);
+  translate: 0 var(--croixY);
+  scale: calc(clamp(0, (var(--ouvre) - 0.66) * 3, 1) * (1 - clamp(0, var(--separe) * 3, 1)));
+}
+.centre > * { transition: scale 0.2s; }
+.centre .disque { inset: 0; }
+.centre b {
+  position: absolute; inset: 0; display: none; place-items: center; border-radius: 50%;
+  background: rgb(var(--c-paper)); color: rgb(var(--c-ink)); border: max(3px, calc(var(--u) * 3)) solid rgb(var(--c-ink-block));
+  font-family: var(--font-display), serif; font-size: calc(var(--u) * 44); line-height: 1;
+}
+
+.verdict { /* la couleur de celui qui a lache envahit l'ecran, depuis son coin */
+  position: absolute; z-index: 3; inset: calc(var(--u) * -20); padding: 0 calc(var(--u) * 40); background: var(--corps); color: var(--sur);
+  display: grid; place-content: center; justify-items: center; gap: calc(var(--u) * 10); text-align: center;
+  clip-path: circle(0 at var(--coin)); visibility: hidden;
+  transition: clip-path 0.38s cubic-bezier(0.5, 0, 0.2, 1), visibility 0s 0.38s;
+}
+.verdict strong { font-family: var(--font-display), serif; font-size: calc(var(--u) * 46); line-height: 1; }
+.verdict p { max-width: 17em; font-weight: 700; font-size: max(19px, calc(var(--u) * 19)); line-height: 1.25; text-wrap: balance; }
+.verdict :is(a, button) {
+  padding: 0.6em 1em 0.65em; border: 2px solid #2e2014; border-radius: 6px; box-shadow: 3px 3px 0 #2e2014;
+  background: #f4ecdb; color: #2e2014; font-weight: 700; font-size: 1.03rem; line-height: 1.25;
+}
+.verdict .jouer { background: #2e2014; color: #f4ecdb; box-shadow: 3px 3px 0 #f4ecdb; }
+.verdict :focus-visible { outline: 3px solid #f4ecdb; outline-offset: 3px; }
+
+/* La partie a essayer (useEssaiBuzzer). */
+.scene:is([data-phase="decompte"], [data-phase="musique"]) .zone3 { --plein: 1; }
+.scene:is([data-phase="decompte"], [data-phase="musique"]) .libre { color: #f4ecdb; }
+.scene[data-phase="decompte"] .centre b { display: grid; }
+.scene[data-phase="musique"] .zone::after { opacity: 1; }
+.scene[data-phase="musique"] .nom { color: #f4ecdb; }
+.scene[data-phase="musique"] .centre .disque { animation: tourne 1.8s linear infinite; }
+.scene[data-phase="reponse"] .centre > * { scale: 0; }
+.scene[data-phase="reponse"] .doigt { translate: var(--dehors) 0; transition-delay: 0.12s; }
+.scene[data-phase="reponse"] .verdict {
+  clip-path: circle(150% at var(--coin)); visibility: visible;
+  transition: clip-path 0.38s cubic-bezier(0.5, 0, 0.2, 1);
+}
+.scene[data-tenues~="0"] .doigt0, .scene[data-tenues~="1"] .doigt1, .scene[data-tenues~="2"] .doigt2 { translate: var(--dehors) 0; }
+@keyframes tourne { from { rotate: 0turn; } to { rotate: 1turn; } }
+
+/* ── 3. A distance : les telephones des autres, chacun dans sa couleur ──
+   Deux d'entre eux etaient deja a table : ils sortent, puis reviennent. */
+.tel {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 78); height: calc(var(--u) * 158);
+  margin: calc(var(--u) * -79) 0 0 calc(var(--u) * -39); will-change: transform;
+  transform:
+    translate(
+      calc(var(--u) * (var(--x1) + (var(--x2) - var(--x1)) * var(--O) + (var(--x3) - var(--x2)) * var(--S))),
+      calc(var(--u) * (var(--y1) + (var(--y2) - var(--y1)) * var(--O) + (var(--y3) - var(--y2)) * var(--S)))
+    )
+    rotate(calc(var(--p1) + (var(--p3) - var(--p1)) * var(--S)))
+    scale(calc(1 + (var(--t3) - 1) * var(--S)));
+}
+.tel0 { --x1: -137; --y1: 88; --p1: -9deg; --x2: -330; --y2: -80; --x3: -134; --y3: -90; --p3: -5deg; --t3: 0.92; }
+.tel1 { --x1: 137; --y1: 88; --p1: 8deg; --x2: 330; --y2: -80; --x3: 134; --y3: -90; --p3: 5deg; --t3: 0.92; }
+.tel2 { --x1: -330; --y1: 200; --p1: -6deg; --x2: -330; --y2: 90; --x3: -134; --y3: 90; --p3: 5deg; --t3: 0.92; }
+.tel3 { --x1: 330; --y1: 200; --p1: 6deg; --x2: 330; --y2: 90; --x3: 134; --y3: 90; --p3: -5deg; --t3: 0.92; }
+.telCorps {
+  position: absolute; inset: 0; padding: calc(var(--u) * 4); border-radius: calc(var(--u) * 13);
+  background: rgb(var(--c-ink-block)); box-shadow: calc(var(--u) * 5) calc(var(--u) * 5) 0 rgb(var(--c-shadow) / 0.3);
+}
+.telEcran {
+  container-type: size; position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: calc(var(--u) * 9);
+  background: rgb(var(--c-paper)); color: rgb(var(--c-ink));
+}
+.jeu {
+  display: grid; place-content: center; justify-items: center; gap: 4cqh; padding: 5cqh 7cqw 13cqh; text-align: center;
+  font-family: var(--font-display), serif; font-weight: 700; font-size: 17cqw; line-height: 1.05;
+}
+.jeu svg { width: 44cqw; height: 44cqw; }
+.jeu i { /* ce qu'on touche, l'un des deux ou trois est choisi */
+  width: 68cqw; padding: 3cqw 0 4cqw; border: max(1.5px, 2.4cqw) solid rgb(var(--c-line)); border-radius: 99px;
+  font-family: var(--font-sans), sans-serif; font-size: 14.5cqw; font-style: normal; line-height: 1.1;
+}
+.jeu i:nth-of-type(2) { background: rgb(var(--c-ink-block)); color: rgb(var(--c-on-ink)); }
+.jeu .disque { position: relative; width: 74cqw; }
+.jauge { width: 74cqw; height: 6cqh; overflow: hidden; border: max(1.5px, 2.4cqw) solid rgb(var(--c-line)); border-radius: 9cqw; background: rgb(var(--c-paper-light)); }
+.jauge::after { content: ""; display: block; height: 100%; background: rgb(var(--c-gold)); scale: 0 1; transform-origin: 0 0; }
+.scene[data-etape="3"][data-joue="true"] .jauge::after { scale: 1; transition: scale 20s linear; }
+.scene[data-etape="3"][data-joue="true"] .jeu .disque { animation: tourne 1.8s linear infinite; }
+.etiquette {
+  position: absolute; left: 50%; bottom: calc(var(--u) * -4); translate: -50% 0; padding: 3px 7px 4px; white-space: nowrap;
+  border: 2px solid rgb(var(--c-ink-block)); border-radius: 5px; background: rgb(var(--c-paper)); color: rgb(var(--c-ink));
+  font-weight: 700; font-size: max(12px, calc(var(--u) * 12.5)); line-height: 1.1;
+}
+.etiquette small { font-size: calc(1em * clamp(0, var(--separe) * 900, 1)); font-weight: 600; }
+
+.code { position: absolute; left: 50%; top: 50%; display: flex; gap: calc(var(--u) * 3); translate: -50% -50%; perspective: 300px; }
+.code span { /* les tuiles se relevent une par une */
+  --p: clamp(0, (var(--separe) - 0.5 - var(--i) * 0.05) * 5, 1);
+  width: calc(var(--u) * 25); height: calc(var(--u) * 32); display: grid; place-items: center;
+  transform: rotateX(calc(-90deg * (1 - var(--p)))); opacity: clamp(0, var(--p) * 20, 1);
+  border: max(2px, calc(var(--u) * 2)) solid #2e2014; border-radius: calc(var(--u) * 5); background: #f4ecdb; color: #2e2014;
+  box-shadow: calc(var(--u) * 3) calc(var(--u) * 3) 0 #2e2014;
+  font-family: var(--font-display), serif; font-weight: 700; font-size: calc(var(--u) * 20); line-height: 1;
+}
+.bulle {
+  --bx: calc(50% - var(--u) * 91); position: absolute; padding: calc(var(--u) * 6) calc(var(--u) * 10) calc(var(--u) * 7); white-space: nowrap;
+  border: 2px solid rgb(var(--c-ink-block)); border-radius: calc(var(--u) * 11); background: rgb(var(--c-paper-light)); color: rgb(var(--c-ink));
+  font-weight: 600; font-size: max(13px, calc(var(--u) * 13.5)); line-height: 1.2;
+  scale: 0; transition: scale 0.2s ease-in;
+}
+.bulle0 { left: var(--bx); top: calc(50% - var(--u) * 142); border-bottom-left-radius: 2px; transform-origin: 0 100%; }
+.bulle1 { right: var(--bx); top: calc(50% - var(--u) * 84); border-bottom-right-radius: 2px; transform-origin: 100% 100%; }
+.bulle2 { left: var(--bx); top: calc(50% + var(--u) * 48); border-bottom-left-radius: 2px; transform-origin: 0 100%; }
+.bulle3 { right: var(--bx); top: calc(50% + var(--u) * 104); border-bottom-right-radius: 2px; transform-origin: 100% 100%; }
+/* Elles arrivent une par une, et s'en vont quand la musique part. */
+.scene[data-etape="3"][data-joue="false"] .bulle { scale: 1; transition: scale 0.32s cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.25s + var(--i) * 0.8s); }
+@media (prefers-reduced-motion: reduce) {
+  /* globals.css y donne une transition d'un instant a tout, meme aux nombres poses par le defilement. */
+  .scene, .scene * { transition: none !important; }
+}
+
+/* ── Tablette debout : meme page, texte plus grand ── */
+@media (min-width: 640px) {
+  .titre { padding: 6rem 3rem 3rem; }
+  .titre h2 { font-size: 3.2rem; }
+  .titre p { font-size: 1.35rem; max-width: 34rem; }
+  .texte { padding: 0 3rem; }
+  .texte h3 { font-size: 2.5rem; }
+  .texte p { margin-top: 1rem; font-size: 1.35rem; max-width: 38rem; }
+  .lien { margin-top: 1.2rem; font-size: 1.2rem; }
+}
+
+/* ── Ordinateur, tablette et telephone couches : le texte a gauche, la scene a droite ── */
+@media (min-width: 1024px), (min-width: 600px) and (orientation: landscape) {
+  .modes { --haut: 0px; --bord: max(2rem, calc(50vw - 34rem)); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .titre { padding: 6rem 3rem 0 var(--bord); }
+  .titre h2 { font-size: clamp(2rem, 3.8vw, 3.4rem); }
+  .titre p { font-size: 1.25rem; max-width: 27rem; }
+  .textes { padding-bottom: 0; }
+  .mode { height: auto; min-height: 100vh; display: grid; align-content: center; padding: 0 3rem 0 var(--bord); }
+  .mode:first-child { min-height: 0; padding-top: 4rem; padding-bottom: 46vh; }
+  .texte { position: static; height: auto; padding: 0; }
+  .texte h3 { font-size: clamp(1.6rem, 2.7vw, 2.4rem); }
+  .texte p { margin-top: 1.1rem; font-size: clamp(1rem, 1.35vw, 1.3rem); line-height: 1.6; max-width: 32rem; }
+  .lien { margin-top: 1.3rem; font-size: clamp(0.97rem, 1.25vw, 1.2rem); scroll-margin-bottom: 0; }
+  .cadre { grid-area: 1 / 2 / 3 / 3; }
+  .scene { border-top: 0; border-left: 2px solid rgb(var(--c-line)); }
+}
+
+/* ── Scene plus haute que large (ordinateur) : le telephone tient en entier dedans ── */
+@container (max-aspect-ratio: 1/1) {
+  .monde > * {
+    --u: min(100cqw / 720, 100cqh / 900);
+    --croix1: calc(var(--u) * 240); --croix2: calc(var(--u) * 48);
+  }
+  .salon { height: calc(50cqh - var(--u) * 24); }
+  .tele {
+    bottom: calc(var(--u) * 10); width: calc(var(--u) * 560); height: calc(var(--u) * 330); margin-left: calc(var(--u) * -280); padding: calc(var(--u) * 11);
+    border-radius: calc(var(--u) * 17); box-shadow: calc(var(--u) * 11) calc(var(--u) * 11) 0 rgb(var(--c-shadow) / 0.3);
+  }
+  .tele::after { height: calc(var(--u) * 26); }
+  .fenetre {
+    --e: calc(var(--u) * 10); --demi: calc(var(--u) * 122);
+    --h1: calc(50cqh + var(--u) * 26); --b1: calc(50cqh - var(--u) * 528); --r1: calc(var(--u) * 33);
+    --c2: calc(50cqw - var(--u) * 212);
+    --h2: calc(50cqh - var(--u) * 424); --b2: calc(50cqh - var(--u) * 424); --r2: calc(var(--u) * 52);
+    --c3: calc(var(--u) * -14); --h3: calc(var(--u) * -14); --b3: calc(var(--u) * -14 - var(--rab)); --r3: calc(var(--u) * 20);
+  }
+  .reponse { height: calc(var(--u) * 502); }
+  .zones { --petite: 0.57; }
+  .nom { --bord: calc(var(--u) * 189); font-size: calc(var(--u) * 32); }
+  .zone0 .nom, .zone1 .nom { bottom: calc(var(--u) * 300); }
+  .zone2 .nom { top: calc(var(--u) * 26); }
+  .consigne {
+    left: 50%; right: auto; width: calc(var(--u) * 424); margin-left: calc(var(--u) * -212); top: calc(50cqh - var(--u) * 424 - 4px);
+    height: calc(var(--u) * 116 + 4px); padding: calc(var(--u) * 42 + 4px) calc(var(--u) * 26) 0; font-size: max(13px, calc(var(--u) * 20.5));
+  }
+  .libre { width: calc(var(--u) * 212); height: calc(var(--u) * 376); gap: calc(var(--u) * 14); }
+  .libre svg { width: calc(var(--u) * 104); height: calc(var(--u) * 104); }
+  .libre b { font-size: calc(var(--u) * 30); }
+  .doigt { width: calc(var(--u) * 268); height: calc(var(--u) * 92); }
+  .doigt0 { margin-top: calc(var(--u) * -196); }
+  .doigt1 { margin-top: calc(var(--u) * -182); }
+  .doigt2 { margin-top: calc(var(--u) * 176); }
+  .centre { width: calc(var(--u) * 128); height: calc(var(--u) * 128); margin: calc(var(--u) * -64); }
+  .centre b { font-size: calc(var(--u) * 76); }
+  .verdict { gap: calc(var(--u) * 20); padding: 0 calc(50cqw - var(--u) * 180); }
+  .verdict strong { font-size: calc(var(--u) * 72); }
+  .verdict p { font-size: max(19px, calc(var(--u) * 26)); }
+  .verdict :is(a, button) { font-size: max(1.03rem, calc(var(--u) * 21)); }
+  .tel { width: calc(var(--u) * 150); height: calc(var(--u) * 304); margin: calc(var(--u) * -152) 0 0 calc(var(--u) * -75); }
+  .telCorps { border-radius: calc(var(--u) * 25); padding: calc(var(--u) * 8); box-shadow: calc(var(--u) * 8) calc(var(--u) * 8) 0 rgb(var(--c-shadow) / 0.3); }
+  .telEcran { border-radius: calc(var(--u) * 17); }
+  .etiquette { bottom: calc(var(--u) * -8); padding: calc(var(--u) * 5) calc(var(--u) * 11) calc(var(--u) * 7); border-radius: calc(var(--u) * 7); font-size: max(12.5px, calc(var(--u) * 21)); }
+  .tel0 { --x1: -254; --y1: 236; --x2: -620; --y2: -214; --x3: -236; --y3: -222; --t3: 0.96; }
+  .tel1 { --x1: 254; --y1: 236; --x2: 620; --y2: -214; --x3: 236; --y3: -222; --t3: 0.96; }
+  .tel2 { --x1: -620; --y1: 400; --x2: -620; --y2: 220; --x3: -236; --y3: 222; --t3: 0.96; }
+  .tel3 { --x1: 620; --y1: 400; --x2: 620; --y2: 220; --x3: 236; --y3: 222; --t3: 0.96; }
+  .code { gap: calc(var(--u) * 6); }
+  .code span { width: calc(var(--u) * 54); height: calc(var(--u) * 67); font-size: calc(var(--u) * 41); border-radius: calc(var(--u) * 8); box-shadow: calc(var(--u) * 5) calc(var(--u) * 5) 0 #2e2014; }
+  .bulle { --bx: calc(50% - var(--u) * 146); padding: calc(var(--u) * 11) calc(var(--u) * 18) calc(var(--u) * 13); border-radius: calc(var(--u) * 20); font-size: max(13px, calc(var(--u) * 23)); }
+  .bulle0 { top: calc(50% - var(--u) * 350); }
+  .bulle1 { top: calc(50% - var(--u) * 200); }
+  .bulle2 { top: calc(50% + var(--u) * 112); }
+  .bulle3 { top: calc(50% + var(--u) * 262); }
+}
+
+/* Vieux navigateur (iPhone avant iOS 16) : les textes, sans la scene. */
+@supports not (container-type: size) {
+  .cadre { display: none; }
+  .modes { --haut: 0px; grid-template-columns: minmax(0, 1fr); }
+  .textes { padding-bottom: 4.5rem; }
+  .mode, .mode:first-child { height: auto; min-height: 0; padding-bottom: 1.5rem; }
+  .texte { position: static; height: auto; }
+}

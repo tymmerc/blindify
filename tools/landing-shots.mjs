@@ -20,7 +20,7 @@ const shoot = async (page, tag) => {
   await page.goto(`${B}/`, { waitUntil: "networkidle", timeout: 120000 })
   await sleep(1200)
   await page.screenshot({ path: `${SHOTS}/${tag}-1-hero.png` })
-  // Scroll dans les modes : le split-screen doit etre epingle, le disque a tourne
+  // Scroll dans les modes : la scene est collee a l'ecran, sur « Un seul telephone »
   await page.evaluate(() => document.querySelector('[data-mode="untel"]')?.scrollIntoView({ block: "center" }))
   await sleep(900)
   await page.screenshot({ path: `${SHOTS}/${tag}-2-modes.png` })

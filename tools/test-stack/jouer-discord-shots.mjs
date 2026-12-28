@@ -69,12 +69,12 @@ async function runView(view) {
   say(`\n== ${view.tag}`)
   const browser = await view.engine.launch()
   try {
-    // 1. Accueil : le bouton dans le mode « A distance »
+    // 1. Accueil : le bouton, juste sous les trois modes
     {
       const { ctx, page } = await open(browser, view, "/")
       const play = page.getByTestId("discord-play")
       check((await play.count()) === 1, "accueil : un seul bloc Discord")
-      check((await page.locator('[data-mode="distance"] [data-testid="discord-play"]').count()) === 1, "accueil : dans le mode A distance")
+      check((await page.locator('#modes + section [data-testid="discord-play"]').count()) === 1, "accueil : juste sous les modes")
       await checkLink(play.getByRole("link", { name: /jouer sur discord/i }), "accueil : bouton")
       await shotAt(page, play, `${view.tag}-1-accueil.png`)
       await noOverflow(page, "accueil")
