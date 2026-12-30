@@ -803,9 +803,13 @@ export function SoloGameClient({
         if (cancelled) return
         // Extrait illisible (lien Deezer expire au bout de ~15 min) : on
         // redemande un lien neuf une fois et on relance, avant le bouton play (T35).
-        if ((err as DOMException)?.name !== "NotAllowedError" && sessionId) {
+        // En partie rapide il n'y a pas de session : on passe par le morceau Deezer (T68).
+        const deezerId = current.deezer_id
+        if ((err as DOMException)?.name !== "NotAllowedError" && (sessionId || deezerId)) {
           try {
-            const fresh = await api.refreshSoloPreview({ sessionId, round: current.round })
+            const fresh = sessionId
+              ? await api.refreshSoloPreview({ sessionId, round: current.round })
+              : await api.refreshQuickPreview(deezerId!)
             if (cancelled) return
             previewUrlRef.current = fresh
             await startAudio(fresh, current)

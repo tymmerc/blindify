@@ -62,6 +62,25 @@ async function pickRandomTracks(
 
 export const quickPlayController = {
   /**
+   * POST /api/quick-play/preview { deezerId }
+   * T68 : un lien Deezer vit ~15 min, une partie rapide peut durer plus. Le
+   * client redemande un lien neuf par identifiant, jamais par adresse.
+   */
+  async preview(req: Request, res: Response): Promise<void> {
+    const deezerId: unknown = req.body?.deezerId;
+    if (typeof deezerId !== "number" || !Number.isSafeInteger(deezerId) || deezerId <= 0) {
+      fail(res, "invalid_track", "Morceau manquant ou invalide", 400);
+      return;
+    }
+    const track = await deezerPreviewService.resolvePreview({ title: "", deezerId: String(deezerId) });
+    if (!track?.preview) {
+      fail(res, "preview_unavailable", "Extrait indisponible", 404);
+      return;
+    }
+    ok(res, { audioUrl: track.preview });
+  },
+
+  /**
    * POST /api/quick-play
    * Body: { url: string, count?: number }
    *
@@ -109,6 +128,7 @@ export const quickPlayController = {
         artist: string;
         album_cover: string | null;
         audio_url: string;
+        deezer_id: number;
         metadata: Record<string, unknown>;
       }> = [];
 
@@ -125,7 +145,7 @@ export const quickPlayController = {
           deezerId: track.provider === "deezer" ? track.externalId : null,
         });
         const previewUrl = deezerTrack?.preview ?? null;
-        if (!previewUrl) continue;
+        if (!deezerTrack || !previewUrl) continue;
 
         playable.push({
           round: playable.length + 1,
@@ -136,6 +156,7 @@ export const quickPlayController = {
           artist: track.artist,
           album_cover: track.cover,
           audio_url: previewUrl,
+          deezer_id: deezerTrack.id,
           metadata: { source: "quick_play", provider: track.provider, album: track.album },
         });
       }
