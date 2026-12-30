@@ -81,6 +81,9 @@ export const api = {
   async refreshSoloPreview(payload: { sessionId: number; round: number }): Promise<string> {
     return clientApi.refreshSoloPreview(payload)
   },
+  async refreshQuickPreview(deezerId: number): Promise<string> {
+    return clientApi.refreshQuickPreview(deezerId)
+  },
   async addLike(_userId: number | null | undefined, audioSourceId: string): Promise<void> {
     return clientApi.addLike(audioSourceId)
   },

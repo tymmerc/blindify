@@ -232,6 +232,17 @@ export const clientApi = {
     })
     return data.audioUrl
   },
+  /** T68 : meme chose en partie rapide, sans session : on designe le morceau Deezer. */
+  async refreshQuickPreview(deezerId: number): Promise<string> {
+    const data = await request<{ audioUrl: string }>("/api/quick-play/preview", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ deezerId }),
+    })
+    return data.audioUrl
+  },
   async addLike(audioSourceId: string): Promise<void> {
     await request("/api/likes", {
       method: "POST",
@@ -634,7 +645,7 @@ export const clientApi = {
   },
   async quickPlay(url: string, count?: number): Promise<{
     session: { id: number; mode: string; difficulty: string; provider: string; totalRounds: number; startedAt: string }
-    tracks: Array<{ round: number; audioSourceId: string; type: string; track_id: string; title: string; artist: string; album_cover: string | null; audio_url: string; metadata: Record<string, unknown> }>
+    tracks: Array<{ round: number; audioSourceId: string; type: string; track_id: string; title: string; artist: string; album_cover: string | null; audio_url: string; deezer_id?: number; metadata: Record<string, unknown> }>
     profileInfo: { provider: string; playlistCount: number; totalTracks: number }
   }> {
     return request("/api/quick-play", {

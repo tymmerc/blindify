@@ -29,6 +29,8 @@ export type SoloTrack = {
   artist: string
   album_cover: string | null
   audio_url: string | null
+  /** Partie rapide seulement : sert a redemander un extrait expire. */
+  deezer_id?: number
   metadata: Record<string, unknown>
 }
 
