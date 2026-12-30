@@ -1,0 +1,536 @@
+/* Les modes de jeu, sur l'accueil : une seule scene, qui se transforme sur place
+   quand on touche le titre d'un mode (ModesStage.tsx).
+
+   Chaque piece a une position par mode, choisie par data-etape sur la scene, et
+   une transition fait le trajet, d'un mode a n'importe quel autre :
+     1, « Autour d'une table » : le salon, la tele, ton telephone devant ;
+     2, « Un seul telephone » : le salon est monte, ton telephone s'est ouvert en plateau ;
+     3, « A distance » : ses quatre zones sont devenues quatre endroits.
+   Presque tout passe par transform et opacity, que la carte graphique anime
+   seule : c'est ce qui reste fluide sur un telephone.
+
+   Un module et pas des classes Tailwind : tout se place en unites de scene
+   (--u, un pixel de la maquette). */
+@property --u { syntax: "<length>"; inherits: true; initial-value: 1px; } /* calculee une fois : la tele et les telephones sont aussi des conteneurs */
+
+/* ── La page, au telephone : trois onglets colles a la scene, le texte dessous ── */
+.modes {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 0.4rem;
+  padding: 0 0.75rem;
+}
+.titre { grid-column: 1 / -1; padding: 4.5rem 0.5rem 1.9rem; }
+.titre h2 { font-size: min(2.4rem, 10.6vw); line-height: 1.05; }
+.titre p { margin-top: 0.9rem; font-size: 1.1rem; line-height: 1.55; max-width: 27rem; }
+
+/* Comme les intercalaires d'un bac a disques : celui du mode choisi est de la
+   couleur de la scene et ne fait qu'un avec elle. */
+.choix { --fond: #b83f29; --texte: #f4ecdb; grid-row: 2; display: flex; margin-top: 0.45rem; }
+.choix:nth-of-type(2) { --fond: rgb(var(--c-ambre)); --texte: #2e2014; }
+.choix:nth-of-type(3) { --fond: #e0a32e; --texte: #2e2014; }
+.choix button {
+  width: 100%; padding: 0.6rem 0.4rem 0.7rem 0.6rem; text-align: left; text-wrap: balance; overflow-wrap: anywhere;
+  border: 2px solid rgb(var(--c-line)); border-bottom: 0; border-radius: 9px 9px 0 0;
+  background: rgb(var(--c-paper-light)); color: rgb(var(--c-ink));
+  font: inherit; font-size: clamp(0.86rem, 4.4vw, 1.12rem); line-height: 1.12;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background-color 0.25s, color 0.25s;
+}
+.choix[data-choisi="true"] { position: relative; z-index: 1; margin: 0 0 -2px; }
+.choix[data-choisi="true"] button { background: var(--fond); color: var(--texte); }
+.choix button:focus-visible { outline: 3px solid rgb(var(--c-ink)); outline-offset: 3px; }
+.fleche { display: none; }
+
+.scene {
+  grid-column: 1 / -1; grid-row: 3; position: relative; margin: 0 -0.75rem; aspect-ratio: 390 / 356;
+  overflow: hidden; overflow: clip; border-block: 2px solid rgb(var(--c-line)); background: rgb(var(--c-ambre));
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+
+/* Les trois textes sont l'un sur l'autre : la place du plus long, et rien ne saute en changeant. */
+.texte {
+  grid-column: 1 / -1; grid-row: 4; padding: 1.5rem 0.5rem 4.5rem;
+  visibility: hidden; opacity: 0; transition: opacity 0.15s, visibility 0.15s;
+}
+.texte[data-choisi="true"] { visibility: visible; opacity: 1; transition: opacity 0.3s 0.15s; }
+.texte p { font-size: 1.1rem; line-height: 1.55; text-wrap: pretty; }
+.texte .combien { margin-top: 0.8rem; font-weight: 700; text-wrap: balance; }
+.lien {
+  display: inline-block; margin-top: 1.2rem; padding: 0.7em 1.1em 0.75em; border: 2px solid rgb(var(--c-line)); border-radius: 6px;
+  background: rgb(var(--c-paper-light)); color: rgb(var(--c-ink)); box-shadow: 3px 3px 0 rgb(var(--c-shadow));
+  font-weight: 700; line-height: 1.25; transition: translate 0.15s, box-shadow 0.15s;
+}
+.lien:hover { color: rgb(var(--c-ink)); translate: 1px 1px; box-shadow: 2px 2px 0 rgb(var(--c-shadow)); }
+@media not all and (pointer: coarse) { /* sans (hover: none) : des Samsung disent avoir une souris */
+  .tactile { display: none; }
+}
+
+/* ── La scene ── */
+.monde {
+  position: absolute; inset: 0; container-type: size; pointer-events: none;
+  -webkit-text-size-adjust: 100%; /* le menu Aa de Safari grossit les textes de la page, pas ceux du dessin : ils en sortiraient */
+}
+.monde > * {
+  --u: min(100cqw / 390, 100cqh / 356);
+  --croix1: calc(var(--u) * 110); --croix2: calc(var(--u) * 26);
+  --trajet: 0.75s cubic-bezier(0.55, 0, 0.2, 1);
+}
+/* Le croisement des quatre zones, sous le milieu de la scene. */
+.zones, .centre { --croix: var(--croix1); }
+.scene[data-etape="2"] :is(.zones, .centre) { --croix: var(--croix2); }
+.scene[data-etape="3"] :is(.zones, .centre) { --croix: 0px; }
+
+.disque {
+  position: absolute; border-radius: 50%; aspect-ratio: 1;
+  background: repeating-radial-gradient(circle, #241a10 0 2.2%, #3d2c1c 2.2% 4.4%);
+  border: max(1.5px, calc(var(--u) * 1.5)) solid #2e2014;
+}
+.disque::before {
+  content: ""; position: absolute; inset: 33%; border-radius: 50%; border: max(1.5px, 0.1em) solid #2e2014;
+  background: conic-gradient(from 20deg, #e0a32e 0 62%, #c98a1c 62% 74%, #e0a32e 74%);
+}
+.disque::after { content: ""; position: absolute; inset: 46%; border-radius: 50%; background: #f4ecdb; }
+
+/* D'abord on entre dans la partie, puis elle se joue (data-joue). */
+.avant, .pendant { position: absolute; inset: 0; transition: opacity 0.3s; }
+.pendant, .scene[data-joue="true"] .avant { opacity: 0; }
+.scene[data-joue="true"] .pendant { opacity: 1; }
+.avatar { /* taille : celle du texte autour */
+  flex: none; width: 1.8em; height: 1.8em; display: grid; place-items: center; border-radius: 50%;
+  border: max(1.5px, 0.13em) solid #2e2014; background: var(--corps); color: var(--sur);
+  font-family: var(--font-display), serif; font-weight: 700; line-height: 1; transition: scale 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* ── 1. Autour d'une table : la table est le fond de la scene, elle reste.
+   Le mur et la tele montent, et « Un seul telephone » se joue sur la meme table. ── */
+.salon {
+  position: absolute; inset: 0 0 auto 0; height: calc(50cqh - var(--u) * 14);
+  background: #b83f29; border-bottom: 2px solid rgb(var(--c-line));
+  will-change: transform; transition: transform 0.6s cubic-bezier(0.55, 0, 0.3, 1);
+}
+.scene:not([data-etape="1"]) .salon { transform: translateY(-112%); }
+.tele {
+  position: absolute; left: 50%; bottom: calc(var(--u) * 5); width: calc(var(--u) * 250); height: calc(var(--u) * 149);
+  margin-left: calc(var(--u) * -125); padding: calc(var(--u) * 6); border-radius: calc(var(--u) * 9);
+  background: rgb(var(--c-ink-block)); box-shadow: calc(var(--u) * 6) calc(var(--u) * 6) 0 rgb(var(--c-shadow) / 0.3);
+}
+.tele::after { /* le pied, pose sur la table */
+  content: ""; position: absolute; left: 50%; top: 100%; width: 34%; height: calc(var(--u) * 12); margin-left: -17%;
+  background: rgb(var(--c-ink-block));
+  clip-path: polygon(38% 0, 62% 0, 62% 62%, 100% 62%, 100% 100%, 0 100%, 0 62%, 38% 62%);
+}
+.teleEcran {
+  container-type: size; position: relative; width: 100%; height: 100%; overflow: hidden;
+  border-radius: calc(var(--u) * 4); background: rgb(var(--c-paper)); color: rgb(var(--c-ink));
+}
+.teleBarre {
+  position: absolute; inset: 0 0 auto 0; height: 17cqh; padding: 0 4cqw;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 0.8cqw solid rgb(var(--c-line)); font-size: 5cqw; font-weight: 700;
+}
+.teleBarre b { font-family: var(--font-display), serif; font-size: 6cqw; }
+.teleEcran .disque, .qr { position: absolute; left: 5cqw; bottom: 7cqh; width: 40cqw; }
+.qr, .viseur { background: #f4ecdb; fill: #2e2014; }
+.arrivees { position: absolute; left: 51cqw; top: 17cqh; bottom: 0; display: grid; align-content: center; gap: 3cqh; font-size: 5.2cqw; font-weight: 700; }
+.arrivees div { display: flex; align-items: center; gap: 0.6em; transition: opacity 0.2s; }
+.arrivees div[data-la="false"] { opacity: 0; }
+.teleCompte { position: absolute; left: 51cqw; right: 3cqw; top: 17cqh; bottom: 0; display: grid; align-content: center; font-size: 5.6cqw; line-height: 1.2; }
+.teleCompte strong {
+  font-family: var(--font-display), serif; font-size: 18cqw; line-height: 1; font-weight: 700;
+  color: rgb(var(--c-terra-txt)); font-variant-numeric: tabular-nums;
+}
+.recues { display: flex; gap: 0.35em; margin-top: 5cqh; font-size: 4.6cqw; }
+.recues [data-la="false"] .avatar { background: none; color: rgb(var(--c-ink-2)); border-color: rgb(var(--c-ink-2)); }
+
+/* ── 2. Ton telephone : trois calques decoupes par la meme fenetre ──
+   Ses cotes, son haut, son bas et son arrondi : 1, dans ta main, devant la
+   tele ; 2, le plateau ; 3, plus grand que la scene. */
+.fenetre {
+  --e: calc(var(--u) * 5); /* epaisseur de la coque */
+  --m: calc(var(--u) * 20); /* de combien les calques depassent du monde */
+  --demi: calc(var(--u) * 65); /* demi-largeur de l'ecran, ferme */
+  --c1: calc(50cqw - var(--demi));
+  --h1: calc(50cqh + var(--u) * 16); --b1: calc(50cqh - var(--u) * 290); --r1: calc(var(--u) * 17);
+  --c2: calc(50cqw - var(--u) * 181);
+  --h2: calc(50cqh - var(--u) * 165); --b2: calc(var(--u) * -60); --r2: calc(var(--u) * 26);
+  --c3: calc(var(--u) * -12);
+  --h3: calc(var(--u) * -12); --b3: calc(var(--u) * -60); --r3: calc(var(--u) * 17);
+  --cote: var(--c1); --sommet: var(--h1); --socle: var(--b1); --rond: var(--r1);
+  position: absolute; inset: 0;
+}
+.scene[data-etape="2"] .fenetre { --cote: var(--c2); --sommet: var(--h2); --socle: var(--b2); --rond: var(--r2); }
+.scene[data-etape="3"] .fenetre { --cote: var(--c3); --sommet: var(--h3); --socle: var(--b3); --rond: var(--r3); }
+.ombre, .coque, .ecran {
+  position: absolute; inset: calc(var(--m) * -1); transition: clip-path var(--trajet);
+  will-change: transform; /* un calque chacun : changer la decoupe ne les redessine pas */
+}
+.ombre {
+  --o: calc(var(--u) * 6); background: rgb(var(--c-shadow) / 0.3);
+  clip-path: inset(
+    calc(var(--sommet) - var(--e) + var(--m) + var(--o)) calc(var(--cote) - var(--e) + var(--m) - var(--o))
+    calc(var(--socle) - var(--e) + var(--m) - var(--o)) calc(var(--cote) - var(--e) + var(--m) + var(--o))
+    round calc(var(--rond) + var(--e))
+  );
+}
+.coque {
+  background: rgb(var(--c-ink-block));
+  clip-path: inset(
+    calc(var(--sommet) - var(--e) + var(--m)) calc(var(--cote) - var(--e) + var(--m))
+    calc(var(--socle) - var(--e) + var(--m)) calc(var(--cote) - var(--e) + var(--m))
+    round calc(var(--rond) + var(--e))
+  );
+}
+.ecran {
+  background: rgb(var(--c-paper));
+  clip-path: inset(
+    calc(var(--sommet) + var(--m)) calc(var(--cote) + var(--m)) calc(var(--socle) + var(--m)) calc(var(--cote) + var(--m))
+    round var(--rond)
+  );
+}
+.dedans { position: absolute; inset: var(--m); }
+
+/* L'ecran de reponse, tel qu'il est dans le jeu. Avant : on vise le QR code, puis la salle d'attente. */
+.reponse {
+  container-type: inline-size; position: absolute; left: var(--c1); right: var(--c1); top: var(--h1); height: calc(var(--u) * 274);
+  background: rgb(var(--c-paper)); color: rgb(var(--c-ink));
+  box-shadow: 0 0 0 calc(var(--u) * 120) rgb(var(--c-paper)); /* le telephone s'elargit : tout son ecran fond d'un bloc, sans zones au bord */
+  transition: opacity 0.16s 0.43s;
+}
+.scene:not([data-etape="1"]) .reponse { opacity: 0; transition: opacity 0.12s 0.14s; }
+.ile { position: absolute; left: 50%; top: 3.2cqw; width: 27cqw; height: 7.4cqw; margin-left: -13.5cqw; border-radius: 9cqw; background: rgb(var(--c-ink-block)); }
+.viseur { position: absolute; left: 15cqw; top: 31cqw; width: 70cqw; }
+.viseur path + path { fill: none; stroke: rgb(var(--c-terra)); stroke-width: 1.5; }
+.salle { display: flex; flex-wrap: wrap; place-content: start center; gap: 5cqw; padding: 24cqw 12cqw 0; font-size: 15.5cqw; }
+.tel .salle { gap: 7cqw; padding: 33cqw 8cqw 0; font-size: 17cqw; }
+.salle span { width: 1.8em; height: 1.8em; border-radius: 50%; box-shadow: inset 0 0 0 max(1.5px, 0.1em) rgb(var(--c-ink-2) / 0.45); }
+.salle [data-la="false"] .avatar { scale: 0; }
+.salle > b { width: 100%; text-align: center; line-height: 1.2; }
+.reponseBarre { position: absolute; top: 16cqw; left: 0; right: 0; text-align: center; font-size: 10cqw; font-weight: 700; }
+.champ {
+  position: absolute; left: 7cqw; right: 7cqw; top: 34cqw; height: 24cqw; padding: 0 5cqw; display: flex; align-items: center;
+  border: max(1.5px, 1.4cqw) solid rgb(var(--c-line)); border-radius: 5cqw; background: rgb(var(--c-paper-light));
+  font-family: var(--font-display), serif; font-size: 9.6cqw; white-space: nowrap;
+}
+.champ i { width: max(1.5px, 1cqw); height: 12cqw; margin-left: 1cqw; background: rgb(var(--c-terra)); }
+.vide { top: 63cqw; font-style: italic; color: rgb(var(--c-ink-2)); }
+.valider {
+  position: absolute; left: 7cqw; right: 7cqw; top: 93cqw; height: 25cqw; display: grid; place-items: center;
+  border-radius: 5cqw; background: rgb(var(--c-ink-block)); color: rgb(var(--c-on-ink)); font-weight: 700; font-size: 10.5cqw;
+}
+
+.passer { position: absolute; left: 0; right: 0; top: 126cqw; text-align: center; font-size: 8.6cqw; font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; color: rgb(var(--c-ink-2)); }
+
+/* Les quatre zones, ancrees au croisement des traits. Couleurs du jeu.
+   Elles grandissent avec le telephone, depuis ce croisement. */
+.zones {
+  --petites: 0.36;
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+  transform: translateY(var(--croix)) scale(var(--petites)); transition: transform var(--trajet);
+}
+.scene:not([data-etape="1"]) .zones { --petites: 1; }
+/* On ne touche que le plateau, et seulement quand il est la. Les doigts dessines laissent passer les vrais. */
+.scene[data-etape="2"] :is(.zones, .verdict :is(a, button)) { pointer-events: auto; } /* un doigt repose pendant « Ines ! » compte pour la manche suivante */
+.zone { position: absolute; width: 65cqw; height: 85cqh; touch-action: pan-y; background: var(--corps); }
+.zone0 { right: 0; bottom: 0; }
+.zone1 { left: 0; bottom: 0; }
+.zone2 { right: 0; top: 0; }
+.zone3 { left: 0; top: 0; background: rgb(var(--c-paper)); }
+/* Ta couleur, qui part du croisement. */
+.fond { position: absolute; inset: 0; background: var(--corps); transform: scale(0); transform-origin: 0 0; transition: transform 0.3s ease-in-out; }
+.scene[data-etape="3"] .fond { transform: none; }
+.zone::after { content: ""; position: absolute; inset: 0; background: #b3261e; opacity: 0; transition: opacity 0.12s linear; }
+.traitV, .traitH { --t: max(3px, calc(var(--u) * 3)); position: absolute; background: rgb(var(--c-ink-block)); }
+.traitV { width: var(--t); height: 260cqh; left: calc(var(--t) / -2); top: -130cqh; }
+.traitH { height: var(--t); width: 240cqw; top: calc(var(--t) / -2); left: -120cqw; }
+.nom {
+  --bord: calc(var(--u) * 172); position: absolute; z-index: 1; font-family: var(--font-display), serif; font-weight: 700; line-height: 1;
+  font-size: max(19px, calc(var(--u) * 19)); color: var(--sur);
+  transition: opacity 0.15s 0.5s;
+}
+/* Cales sur le bord du telephone, pour ne jamais etre coupes. */
+.zone0 .nom { left: calc(100% - var(--bord)); bottom: calc(var(--u) * 106); }
+.zone1 .nom { right: calc(100% - var(--bord)); bottom: calc(var(--u) * 106); }
+.zone2 .nom { left: calc(100% - var(--bord)); top: calc(var(--u) * 14); }
+
+.consigne {
+  /* 4px de plus en haut, sous la coque : sinon les zones se voient sur un cheveu. */
+  position: absolute; left: 0; right: 0; top: calc(50cqh - var(--u) * 165 - 4px); height: calc(var(--u) * 42 + 4px); padding: 4px calc(50cqw - var(--u) * 172) 0;
+  display: grid; place-items: center; text-align: center; text-wrap: balance;
+  background: rgb(var(--c-paper)); color: rgb(var(--c-ink)); border-bottom: max(3px, calc(var(--u) * 3)) solid rgb(var(--c-ink-block));
+  font-weight: 700; font-size: max(13px, calc(var(--u) * 15.5)); line-height: 1.05;
+  transform: translateY(var(--sortie, -190%)); transition: transform 0.28s ease-in;
+}
+.scene[data-etape="2"] .consigne { transform: none; transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) 0.36s; }
+.libre { /* la zone a toucher */
+  position: absolute; z-index: 2; left: 0; top: 0; width: calc(var(--u) * 181); height: calc(50cqh - var(--u) * 26);
+  display: grid; place-content: center; justify-items: center; gap: calc(var(--u) * 6);
+  color: rgb(var(--c-ink)); cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent;
+  visibility: hidden; transition: opacity 0.15s 0.5s, visibility 0.6s;
+}
+.scene[data-etape="2"] .libre { visibility: visible; }
+.scene[data-etape="3"] :is(.nom, .libre) { opacity: 0; transition-delay: 0.04s; }
+.libre:focus-visible { outline: 3px solid currentColor; outline-offset: -9px; }
+.libre svg { width: calc(var(--u) * 58); height: calc(var(--u) * 58); }
+.libre b { font-family: var(--font-display), serif; font-size: max(19px, calc(var(--u) * 19)); line-height: 1.05; }
+.aLaSouris { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .auDoigt { display: none; }
+  .aLaSouris { display: inline; }
+}
+
+/* Chacun arrive (--entre) et repart (--sort) a son tour. */
+.doigt {
+  --dehors: calc(var(--sens) * var(--u) * 300); --leve: 1;
+  position: absolute; top: 50%; width: calc(var(--u) * 128); height: calc(var(--u) * 45);
+  transform: translateX(calc(var(--sens) * var(--leve) * 112%)) rotate(var(--penche));
+  transition: translate 0s 0.4s, transform 0.28s ease-in var(--sort); /* un doigt deja leve ne revient pas pour repartir */
+}
+.scene[data-etape="2"] .doigt { --leve: 0; transition: translate 0.3s cubic-bezier(0.4, 0, 0.3, 1), transform 0.32s cubic-bezier(0.2, 0.7, 0.3, 1) var(--entre); }
+.doigt svg { width: 100%; height: 100%; overflow: visible; }
+.doigt0, .doigt2 { --sens: -1; left: 0; transform-origin: 0 50%; }
+.doigt1 { --sens: 1; right: 0; transform-origin: 100% 50%; }
+.doigt1 svg { scale: -1 1; }
+.doigt0 { --entre: 0.34s; --sort: 0s; --penche: 6deg; margin-top: calc(var(--u) * -70); }
+.doigt1 { --entre: 0.38s; --sort: 0.04s; --penche: -8deg; margin-top: calc(var(--u) * -62); }
+.doigt2 { --entre: 0.43s; --sort: 0.08s; --penche: -7deg; margin-top: calc(var(--u) * 84); }
+
+.centre {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 74); height: calc(var(--u) * 74); margin: calc(var(--u) * -37);
+  translate: 0 var(--croix); scale: 0; transition: translate var(--trajet), scale 0.2s ease-in;
+}
+.scene[data-etape="2"] .centre { scale: 1; transition: translate var(--trajet), scale 0.3s cubic-bezier(0.3, 1.3, 0.5, 1) 0.42s; }
+.centre > * { transition: scale 0.2s; }
+.scene:not([data-etape="2"]) .centre > * { transition-delay: 0.2s; } /* pareil pour le disque */
+.centre .disque { inset: 0; }
+.centre b {
+  position: absolute; inset: 0; display: none; place-items: center; border-radius: 50%;
+  background: rgb(var(--c-paper)); color: rgb(var(--c-ink)); border: max(3px, calc(var(--u) * 3)) solid rgb(var(--c-ink-block));
+  font-family: var(--font-display), serif; font-size: calc(var(--u) * 44); line-height: 1;
+}
+
+.verdict { /* la couleur de celui qui a lache envahit l'ecran, depuis son coin */
+  position: absolute; z-index: 3; inset: calc(var(--u) * -20); padding: 0 calc(var(--u) * 40); background: var(--corps); color: var(--sur);
+  display: grid; place-content: center; justify-items: center; gap: calc(var(--u) * 10); text-align: center;
+  clip-path: circle(0 at var(--coin)); visibility: hidden;
+  transition: clip-path 0.38s cubic-bezier(0.5, 0, 0.2, 1), visibility 0s 0.38s;
+}
+.verdict strong { font-family: var(--font-display), serif; font-size: calc(var(--u) * 46); line-height: 1; }
+.verdict p { max-width: 17em; font-weight: 700; font-size: max(19px, calc(var(--u) * 19)); line-height: 1.25; text-wrap: balance; }
+.verdict :is(a, button) {
+  padding: 0.6em 1em 0.65em; border: 2px solid #2e2014; border-radius: 6px; box-shadow: 3px 3px 0 #2e2014;
+  background: #f4ecdb; color: #2e2014; font-weight: 700; line-height: 1.25;
+  font-size: min(1.03rem, calc(var(--u) * 20)); /* texte agrandi : tout tient encore dans la scene */
+}
+.verdict .jouer { background: #2e2014; color: #f4ecdb; box-shadow: 3px 3px 0 #f4ecdb; }
+.verdict :focus-visible { outline: 3px solid #f4ecdb; outline-offset: 3px; }
+
+/* La partie a essayer (useEssaiBuzzer). */
+.scene:is([data-phase="decompte"], [data-phase="musique"]) .fond { transform: none; transition: none; }
+.scene:is([data-phase="decompte"], [data-phase="musique"]) .libre { color: #f4ecdb; }
+.scene[data-phase="decompte"] .centre b { display: grid; }
+.scene[data-phase="musique"] .zone::after { opacity: 1; }
+.scene[data-phase="musique"] .nom { color: #f4ecdb; }
+.scene[data-phase="musique"] .centre .disque { animation: tourne 5.4s linear infinite; }
+.scene[data-phase="reponse"] .centre > * { scale: 0; }
+.scene[data-phase="reponse"] .doigt { translate: var(--dehors) 0; transition-delay: 0.12s; }
+.scene[data-phase="reponse"] .verdict {
+  clip-path: circle(150% at var(--coin)); visibility: visible;
+  transition: none; animation: envahit 0.38s cubic-bezier(0.5, 0, 0.2, 1); /* une transition partirait du coin d'avant */
+}
+@keyframes envahit { from { clip-path: circle(0 at var(--coin)); } }
+.scene[data-tenues~="0"] .doigt0, .scene[data-tenues~="1"] .doigt1, .scene[data-tenues~="2"] .doigt2 { translate: var(--dehors) 0; }
+@keyframes tourne { to { rotate: 3turn; } }
+/* Celui de la tele et celui de Léo partent avec la musique, et s'arretent tout seuls. */
+.scene:not([data-etape="2"])[data-joue="true"] :is(.teleEcran, .jeu) .disque { animation: tourne 6s cubic-bezier(0.3, 0.6, 0.5, 1); }
+
+/* ── 3. A distance : les telephones des autres, chacun dans sa couleur ──
+   Deux d'entre eux etaient deja a table : ils sortent, puis reviennent. */
+.tel {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 78); height: calc(var(--u) * 158);
+  margin: calc(var(--u) * -79) 0 0 calc(var(--u) * -39);
+  --x: var(--x1); --y: var(--y1); --p: var(--p1); --t: 1;
+  transform: translate(calc(var(--u) * var(--x)), calc(var(--u) * var(--y))) rotate(var(--p)) scale(var(--t));
+  will-change: transform; transition: transform var(--trajet);
+}
+.scene[data-etape="2"] .tel { --x: var(--x2); --y: var(--y2); }
+.scene[data-etape="3"] .tel { --x: var(--x3); --y: var(--y3); --p: var(--p3); --t: var(--t3); }
+.tel0 { --x1: -137; --y1: 88; --p1: -9deg; --x2: -330; --y2: -80; --x3: -134; --y3: -90; --p3: -5deg; --t3: 0.92; }
+.tel1 { --x1: 137; --y1: 88; --p1: 8deg; --x2: 330; --y2: -80; --x3: 134; --y3: -90; --p3: 5deg; --t3: 0.92; }
+.tel2 { --x1: -330; --y1: 200; --p1: -6deg; --x2: -330; --y2: 90; --x3: -134; --y3: 90; --p3: 5deg; --t3: 0.92; }
+.tel3 { --x1: 330; --y1: 200; --p1: 6deg; --x2: 330; --y2: 90; --x3: 134; --y3: 90; --p3: -5deg; --t3: 0.92; }
+.telCorps {
+  position: absolute; inset: 0; padding: calc(var(--u) * 4); border-radius: calc(var(--u) * 13);
+  background: rgb(var(--c-ink-block)); box-shadow: calc(var(--u) * 5) calc(var(--u) * 5) 0 rgb(var(--c-shadow) / 0.3);
+}
+.telEcran {
+  container-type: size; position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: calc(var(--u) * 9);
+  background: rgb(var(--c-paper)); color: rgb(var(--c-ink));
+}
+.jeu {
+  display: grid; place-content: center; justify-items: center; gap: 4cqh; padding: 5cqh 7cqw 13cqh; text-align: center;
+  font-family: var(--font-display), serif; font-weight: 700; font-size: 17cqw; line-height: 1.05;
+}
+.jeu svg { width: 44cqw; height: 44cqw; }
+.jeu i { /* ce qu'on touche, l'un des deux ou trois est choisi */
+  width: 68cqw; padding: 3cqw 0 4cqw; border: max(1.5px, 2.4cqw) solid rgb(var(--c-line)); border-radius: 99px;
+  font-family: var(--font-sans), sans-serif; font-size: 14.5cqw; font-style: normal; line-height: 1.1;
+}
+.jeu i:nth-of-type(2) { background: rgb(var(--c-ink-block)); color: rgb(var(--c-on-ink)); }
+.jeu .disque { position: relative; width: 74cqw; }
+.jauge { width: 74cqw; height: 6cqh; overflow: hidden; border: max(1.5px, 2.4cqw) solid rgb(var(--c-line)); border-radius: 9cqw; background: rgb(var(--c-paper-light)); }
+.jauge::after { content: ""; display: block; height: 100%; background: rgb(var(--c-gold)); scale: 0 1; transform-origin: 0 0; }
+.scene[data-etape="3"][data-joue="true"] .jauge::after { scale: 0.4 1; transition: scale 6s linear; }
+.etiquette {
+  position: absolute; left: 50%; bottom: calc(var(--u) * -4); translate: -50% 0; padding: 3px 7px 4px; white-space: nowrap;
+  border: 2px solid rgb(var(--c-ink-block)); border-radius: 5px; background: rgb(var(--c-paper)); color: rgb(var(--c-ink));
+  font-weight: 700; font-size: max(12px, calc(var(--u) * 12.5)); line-height: 1.1;
+}
+.etiquette small { font-size: 1em; font-weight: 600; }
+.scene:not([data-etape="3"]) .etiquette small { display: none; }
+
+.code { position: absolute; left: 50%; top: 50%; display: flex; gap: calc(var(--u) * 3); translate: -50% -50%; perspective: 300px; }
+.code span { /* les tuiles se relevent une par une */
+  width: calc(var(--u) * 25); height: calc(var(--u) * 32); display: grid; place-items: center;
+  transform: rotateX(-90deg); opacity: 0; transition: transform 0.12s, opacity 0s 0.12s;
+  border: max(2px, calc(var(--u) * 2)) solid #2e2014; border-radius: calc(var(--u) * 5); background: #f4ecdb; color: #2e2014;
+  box-shadow: calc(var(--u) * 3) calc(var(--u) * 3) 0 #2e2014;
+  font-family: var(--font-display), serif; font-weight: 700; font-size: calc(var(--u) * 20); line-height: 1;
+}
+.scene[data-etape="3"] .code span { transform: rotateX(0deg); opacity: 1; transition: transform 0.2s ease-out, opacity 0s; transition-delay: calc(0.38s + var(--i) * 0.04s); }
+.bulle {
+  --bx: calc(50% - var(--u) * 91); position: absolute; padding: calc(var(--u) * 6) calc(var(--u) * 10) calc(var(--u) * 7); white-space: nowrap;
+  border: 2px solid rgb(var(--c-ink-block)); border-radius: calc(var(--u) * 11); background: rgb(var(--c-paper-light)); color: rgb(var(--c-ink));
+  font-weight: 600; font-size: max(13px, calc(var(--u) * 13.5)); line-height: 1.2;
+  scale: 0; transition: scale 0.2s ease-in;
+}
+.bulle0 { left: var(--bx); top: calc(50% - var(--u) * 142); border-bottom-left-radius: 2px; transform-origin: 0 100%; }
+.bulle1 { right: var(--bx); top: calc(50% - var(--u) * 84); border-bottom-right-radius: 2px; transform-origin: 100% 100%; }
+.bulle2 { left: var(--bx); top: calc(50% + var(--u) * 48); border-bottom-left-radius: 2px; transform-origin: 0 100%; }
+.bulle3 { right: var(--bx); top: calc(50% + var(--u) * 104); border-bottom-right-radius: 2px; transform-origin: 100% 100%; }
+/* Elles arrivent une par une, et s'en vont quand la musique part. */
+.scene[data-etape="3"][data-joue="false"] .bulle { scale: 1; transition: scale 0.32s cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.8s + var(--i) * 0.8s); }
+@media (prefers-reduced-motion: reduce) {
+  /* globals.css y donne une transition d'un instant a tout : ici, la scene change d'un coup. */
+  .scene, .scene * { transition: none !important; }
+}
+
+/* ── Tablette debout : meme page, en plus grand ── */
+@media (min-width: 640px) {
+  .modes { padding: 0 2.5rem; column-gap: 0.75rem; }
+  .titre { padding: 6rem 0.5rem 2.75rem; }
+  .titre h2 { font-size: 3.2rem; }
+  .titre p { font-size: 1.35rem; max-width: 34rem; }
+  .choix button { padding: 1rem 1.2rem 1.1rem; font-size: 1.6rem; }
+  .scene { margin: 0 -2.5rem; aspect-ratio: auto; height: min(62svh, 91vw); }
+  .texte { padding: 2.5rem 0.5rem 6rem; }
+  .texte p { font-size: 1.35rem; max-width: 38rem; }
+  .lien { margin-top: 1.5rem; font-size: 1.2rem; }
+}
+
+/* ── Ordinateur, tablette et telephone couches : les trois modes a gauche, la scene a droite ── */
+@media (min-width: 1024px), (min-width: 600px) and (orientation: landscape) {
+  .modes {
+    --bord: max(2rem, calc(50vw - 34rem));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 0; padding: 0;
+    grid-template-rows: clamp(2rem, 23vh - 6rem, 11rem) repeat(7, auto) minmax(2rem, 1fr); /* le titre ne bouge pas quand un texte se deplie */
+  }
+  .modes::before { content: ""; grid-area: 1 / 1; } /* sinon le premier mode irait dans la marge du haut */
+  .titre { grid-column: 1; grid-row: 2; padding: 0 3rem clamp(1.2rem, 4vh, 2.25rem) var(--bord); }
+  .titre h2 { font-size: clamp(2rem, 3.8vw, 3.4rem); }
+  .titre p { font-size: clamp(1.05rem, 1.4vw, 1.25rem); max-width: 27rem; }
+  .choix, .choix[data-choisi="true"], .texte { grid-column: 1; grid-row: auto; margin: 0 3rem 0 var(--bord); }
+  .choix { border-top: 2px solid rgb(var(--c-line)); }
+  .choix button {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    padding: clamp(0.65rem, 1.9vh, 1.1rem) 0; border: 0; border-radius: 0; background: none; color: rgb(var(--c-ink-2));
+    font-size: clamp(1.4rem, 2.3vw, 2rem); transition: color 0.25s;
+  }
+  .fleche { /* celle de la FAQ */
+    display: block; flex: none; width: 1.75rem; height: 1.75rem; padding: 3px; color: rgb(var(--c-ink));
+    border: 2px solid rgb(var(--c-line)); border-radius: 6px; transition: opacity 0.2s;
+  }
+  .choix[data-choisi="true"] .fleche { opacity: 0; }
+  .choix[data-choisi="true"] button { background: none; color: rgb(var(--c-ink)); }
+  .choix button:hover { color: rgb(var(--c-ink)); }
+  .scene {
+    grid-column: 2; grid-row: 1 / -1; position: sticky; top: 0; margin: 0; aspect-ratio: auto; height: 100vh; height: 100svh;
+    border-block: 0; border-left: 2px solid rgb(var(--c-line));
+  }
+  /* Le texte se deplie sous son titre pendant que celui d'avant se replie. */
+  .texte, .texte[data-choisi="true"] {
+    display: grid; grid-template-rows: 0fr; padding: 0; transition: grid-template-rows 0.45s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s, visibility 0.45s;
+  }
+  .texte[data-choisi="true"] { grid-template-rows: 1fr; }
+  .texte > div { min-height: 0; overflow: hidden; margin: 0 -8px; padding: 0 8px; } /* la place du contour, au clavier */
+  .texte > div::after { content: ""; display: block; height: clamp(1.4rem, 3.9vh, 2.2rem); }
+  .texte p { font-size: clamp(1rem, min(1.35vw, 2.2vh), 1.25rem); line-height: 1.55; max-width: 32rem; }
+  .lien { margin-top: 1.1rem; font-size: clamp(0.97rem, 1.25vw, 1.15rem); }
+  .texte[data-choisi="true"] .lien { animation: attend 0.6s !important; } /* il arrive la ou etait le titre touche : un double-clic l'ouvrirait, meme avec moins d'animations */
+}
+@keyframes attend { 0%, 75% { opacity: 0; pointer-events: none; } }
+/* Telephone couche : les textes changent d'un coup, et le titre touche reste sous le doigt (choisir, dans ModesStage.tsx). */
+@media (min-width: 600px) and (max-height: 560px) and (orientation: landscape) {
+  .texte, .texte[data-choisi="true"] { transition: none; }
+}
+
+/* ── Scene plus haute que large (ordinateur) : le telephone tient en entier dedans ── */
+@container (max-aspect-ratio: 1/1) {
+  .monde > * {
+    --u: min(100cqw / 720, 100cqh / 900);
+    --croix1: calc(var(--u) * 240); --croix2: calc(var(--u) * 48);
+  }
+  .salon { height: calc(50cqh - var(--u) * 24); }
+  .tele {
+    bottom: calc(var(--u) * 10); width: calc(var(--u) * 560); height: calc(var(--u) * 330); margin-left: calc(var(--u) * -280); padding: calc(var(--u) * 11);
+    border-radius: calc(var(--u) * 17); box-shadow: calc(var(--u) * 11) calc(var(--u) * 11) 0 rgb(var(--c-shadow) / 0.3);
+  }
+  .tele::after { height: calc(var(--u) * 26); }
+  .fenetre {
+    --e: calc(var(--u) * 10); --demi: calc(var(--u) * 122);
+    --h1: calc(50cqh + var(--u) * 26); --b1: calc(50cqh - var(--u) * 528); --r1: calc(var(--u) * 33);
+    --c2: calc(50cqw - var(--u) * 212);
+    --h2: calc(50cqh - var(--u) * 424); --b2: calc(50cqh - var(--u) * 424); --r2: calc(var(--u) * 52);
+    --c3: calc(var(--u) * -14); --h3: calc(var(--u) * -14); --b3: calc(var(--u) * -14); --r3: calc(var(--u) * 20);
+  }
+  .reponse { height: calc(var(--u) * 502); }
+  .scene[data-etape="1"] .zones { --petites: 0.57; }
+  .nom { --bord: calc(var(--u) * 189); font-size: calc(var(--u) * 32); }
+  .zone0 .nom, .zone1 .nom { bottom: calc(var(--u) * 300); }
+  .zone2 .nom { top: calc(var(--u) * 26); }
+  .consigne {
+    left: 50%; right: auto; width: calc(var(--u) * 424); margin-left: calc(var(--u) * -212); top: calc(50cqh - var(--u) * 424 - 4px);
+    height: calc(var(--u) * 116 + 4px); padding: calc(var(--u) * 42 + 4px) calc(var(--u) * 26) 0; font-size: max(13px, calc(var(--u) * 20.5));
+    --sortie: calc(var(--u) * 290 - 50cqh);
+  }
+  .libre { width: calc(var(--u) * 212); height: calc(var(--u) * 376); gap: calc(var(--u) * 14); }
+  .libre svg { width: calc(var(--u) * 104); height: calc(var(--u) * 104); }
+  .libre b { font-size: calc(var(--u) * 30); }
+  .doigt { width: calc(var(--u) * 268); height: calc(var(--u) * 92); }
+  .doigt0 { margin-top: calc(var(--u) * -196); }
+  .doigt1 { margin-top: calc(var(--u) * -182); }
+  .doigt2 { margin-top: calc(var(--u) * 176); }
+  .centre { width: calc(var(--u) * 128); height: calc(var(--u) * 128); margin: calc(var(--u) * -64); }
+  .centre b { font-size: calc(var(--u) * 76); }
+  .verdict { gap: calc(var(--u) * 20); padding: 0 calc(50cqw - var(--u) * 180); }
+  .verdict strong { font-size: calc(var(--u) * 72); }
+  .verdict p { font-size: max(19px, calc(var(--u) * 26)); }
+  .verdict :is(a, button) { font-size: max(1.03rem, calc(var(--u) * 21)); }
+  .tel { width: calc(var(--u) * 150); height: calc(var(--u) * 304); margin: calc(var(--u) * -152) 0 0 calc(var(--u) * -75); }
+  .telCorps { border-radius: calc(var(--u) * 25); padding: calc(var(--u) * 8); box-shadow: calc(var(--u) * 8) calc(var(--u) * 8) 0 rgb(var(--c-shadow) / 0.3); }
+  .telEcran { border-radius: calc(var(--u) * 17); }
+  .etiquette { bottom: calc(var(--u) * -8); padding: calc(var(--u) * 5) calc(var(--u) * 11) calc(var(--u) * 7); border-radius: calc(var(--u) * 7); font-size: max(12.5px, calc(var(--u) * 21)); }
+  .tel0 { --x1: -254; --y1: 236; --x2: -620; --y2: -214; --x3: -236; --y3: -222; --t3: 0.96; }
+  .tel1 { --x1: 254; --y1: 236; --x2: 620; --y2: -214; --x3: 236; --y3: -222; --t3: 0.96; }
+  .tel2 { --x1: -620; --y1: 400; --x2: -620; --y2: 220; --x3: -236; --y3: 222; --t3: 0.96; }
+  .tel3 { --x1: 620; --y1: 400; --x2: 620; --y2: 220; --x3: 236; --y3: 222; --t3: 0.96; }
+  .code { gap: calc(var(--u) * 6); }
+  .code span { width: calc(var(--u) * 54); height: calc(var(--u) * 67); font-size: calc(var(--u) * 41); border-radius: calc(var(--u) * 8); box-shadow: calc(var(--u) * 5) calc(var(--u) * 5) 0 #2e2014; }
+  .bulle { --bx: calc(50% - var(--u) * 146); padding: calc(var(--u) * 11) calc(var(--u) * 18) calc(var(--u) * 13); border-radius: calc(var(--u) * 20); font-size: max(13px, calc(var(--u) * 23)); }
+  .bulle0 { top: calc(50% - var(--u) * 350); }
+  .bulle1 { top: calc(50% - var(--u) * 200); }
+  .bulle2 { top: calc(50% + var(--u) * 112); }
+  .bulle3 { top: calc(50% + var(--u) * 262); }
+}
+
+/* Vieux navigateur (iPhone avant iOS 16) : les textes, sans la scene. */
+@supports not (container-type: size) {
+  .scene { display: none; }
+}

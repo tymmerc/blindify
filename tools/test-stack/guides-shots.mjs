@@ -72,7 +72,7 @@ try {
     : bad("accueil : nouvelles pages absentes du pied de page")
   // Texte attendu de go-prod-front.sh (grep -F sur le HTML brut de l'accueil).
   home.includes("Blind test EVJF et EVG") ? ok("accueil : texte attendu « Blind test EVJF et EVG » present") : bad("accueil : texte attendu absent")
-  home.includes("12 places, écran compris") ? ok("accueil : mode Autour d'une table, « 12 places, écran compris »") : bad("accueil : libelle des 12 places absent")
+  home.includes("Jusqu'à 11 joueurs, plus l'écran.") ? ok("accueil : mode Autour d'une table, « Jusqu'à 11 joueurs, plus l'écran »") : bad("accueil : nombre de joueurs absent")
 
   for (const [tag, opts] of VIEWS) {
     const ctx = await browser.newContext(opts)

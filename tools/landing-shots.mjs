@@ -20,9 +20,10 @@ const shoot = async (page, tag) => {
   await page.goto(`${B}/`, { waitUntil: "networkidle", timeout: 120000 })
   await sleep(1200)
   await page.screenshot({ path: `${SHOTS}/${tag}-1-hero.png` })
-  // Scroll dans les modes : le split-screen doit etre epingle, le disque a tourne
-  await page.evaluate(() => document.querySelector('[data-mode="untel"]')?.scrollIntoView({ block: "center" }))
-  await sleep(900)
+  // Les modes : la partie en haut de l'ecran, la scene sur « Un seul telephone »
+  await page.evaluate(() => document.querySelector("#modes")?.scrollIntoView({ block: "start" }))
+  await page.getByRole("button", { name: "Un seul téléphone", exact: true }).click()
+  await sleep(1200)
   await page.screenshot({ path: `${SHOTS}/${tag}-2-modes.png` })
   await page.evaluate(() => document.querySelector("#comment-ca-marche")?.scrollIntoView({ block: "start" }))
   await sleep(900)
